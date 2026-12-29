@@ -166,8 +166,8 @@
     model: "",
     site: "",
     timelineSpan: "neolithic", // neolithic (4000-2200 BC) | early | middle | late | beaker | all
-    winStart: null, // negative BC
-    winEnd: null,
+    winStart: -4000, // negative BC; the opening view is the 4000–2200 BC window shown by the lit button
+    winEnd: -2200,
     sortCol: "median_year",
     sortDir: 1,
     page: 1,
@@ -569,57 +569,88 @@
     svg += "</svg>";
     wrap.innerHTML = svg;
 
-    // Drag to select time window
+    // Drag to select time window. The chart is redrawn while dragging, so the
+    // drag state lives outside this function and positions are read from the
+    // current chart each time.
     const svgEl = document.getElementById("timeline-svg");
-    let dragging = false;
-    let dragStartX = 0;
+    svgEl.addEventListener("pointerdown", ev => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      startTimelineDrag(ev, padL, plotW, W, yrOf);
+    });
+  }
 
-    function clientToSvgX(ev) {
-      const rect = svgEl.getBoundingClientRect();
-      const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
-      return ((cx - rect.left) / rect.width) * W;
-    }
+  const timelineDrag = { active: false, startX: 0, padL: 0, plotW: 0, W: 1200, yrOf: null, moved: false };
 
-    function startDrag(ev) {
-      stopPlay();
-      const sx = clientToSvgX(ev);
-      if (sx < padL || sx > padL + plotW) return;
-      dragging = true;
-      dragStartX = sx;
-      ev.preventDefault();
-    }
-    function moveDrag(ev) {
-      if (!dragging) return;
-      const sx = Math.max(padL, Math.min(padL + plotW, clientToSvgX(ev)));
-      const y1 = yrOf(Math.min(dragStartX, sx));
-      const y2 = yrOf(Math.max(dragStartX, sx));
-      if (Math.abs(y2 - y1) >= 20) {
-        state.winStart = y1;
-        state.winEnd = y2;
-        updateTimelineLabel();
-        applyFiltersAndRender(false);
-      }
-    }
-    function endDrag() {
-      if (!dragging) return;
-      dragging = false;
-      applyFiltersAndRender(true);
-    }
+  function timelineClientX(ev) {
+    if (ev.touches && ev.touches.length) return ev.touches[0].clientX;
+    if (ev.changedTouches && ev.changedTouches.length) return ev.changedTouches[0].clientX;
+    return ev.clientX;
+  }
 
-    svgEl.addEventListener("mousedown", startDrag);
-    window.addEventListener("mousemove", moveDrag);
-    window.addEventListener("mouseup", endDrag);
-    svgEl.addEventListener("touchstart", startDrag, { passive: false });
-    window.addEventListener("touchmove", moveDrag, { passive: false });
-    window.addEventListener("touchend", endDrag);
+  function timelineSvgX(ev) {
+    const svg = document.getElementById("timeline-svg");
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return null;
+    return ((timelineClientX(ev) - rect.left) / rect.width) * timelineDrag.W;
+  }
+
+  function startTimelineDrag(ev, padL, plotW, W, yrOf) {
+    stopPlay();
+    timelineDrag.padL = padL; timelineDrag.plotW = plotW; timelineDrag.W = W; timelineDrag.yrOf = yrOf;
+    const sx = timelineSvgX(ev);
+    if (sx === null || sx < padL || sx > padL + plotW) return;
+    timelineDrag.active = true;
+    timelineDrag.moved = false;
+    timelineDrag.startX = sx;
+    if (ev.cancelable) ev.preventDefault();
+  }
+
+  function moveTimelineDrag(ev) {
+    if (!timelineDrag.active) return;
+    const raw = timelineSvgX(ev);
+    if (raw === null) return;
+    const sx = Math.max(timelineDrag.padL, Math.min(timelineDrag.padL + timelineDrag.plotW, raw));
+    const yrOf = timelineDrag.yrOf;
+    const y1 = yrOf(Math.min(timelineDrag.startX, sx));
+    const y2 = yrOf(Math.max(timelineDrag.startX, sx));
+    if (Math.abs(y2 - y1) >= 20) {
+      timelineDrag.moved = true;
+      state.winStart = y1;
+      state.winEnd = y2;
+      updateTimelineLabel();
+      applyFiltersAndRender(false);
+    }
+    if (ev.cancelable) ev.preventDefault();
+  }
+
+  function endTimelineDrag() {
+    if (!timelineDrag.active) return;
+    timelineDrag.active = false;
+    if (timelineDrag.moved) applyFiltersAndRender(true);
+  }
+
+  let timelineDragWired = false;
+  function wireTimelineDrag() {
+    if (timelineDragWired) return;
+    timelineDragWired = true;
+    // Pointer events cover mouse, touch and pen. Touch moves stop arriving once
+    // the browser treats the gesture as a scroll, so the chart uses touch-action: none.
+    window.addEventListener("pointermove", moveTimelineDrag);
+    window.addEventListener("pointerup", endTimelineDrag);
+    window.addEventListener("pointercancel", endTimelineDrag);
   }
 
   function updateTimelineLabel() {
     const lbl = document.getElementById("timeline-window-label");
     const clr = document.getElementById("btn-clear-window");
-    if (state.winStart !== null && state.winEnd !== null) {
+    const presetWindow = state.timelineSpan === "neolithic" && state.winStart === -4000 && state.winEnd === -2200;
+    if (state.winStart !== null && state.winEnd !== null && !presetWindow) {
       lbl.textContent = "Selected window: " + fmtYear(state.winStart) + " – " + fmtYear(state.winEnd);
       clr.hidden = false;
+    } else if (presetWindow) {
+      lbl.textContent = "4000–2200 BC (Neolithic & Chalcolithic)";
+      clr.hidden = true;
     } else {
       const names = {
         neolithic: "4000–2200 BC (Neolithic & Chalcolithic)",
@@ -680,10 +711,23 @@
   }
 
   // ==================== FILTERING & CATALOGUE TABLE ====================
+  function countyGroup(c) {
+    c = c || "";
+    if (c.indexOf("Dorset") === 0) return "Dorset";
+    if (c.indexOf("Berkshire") === 0 || c.indexOf("West Berkshire") === 0) return "Berkshire";
+    if (c.indexOf("Oxfordshire") === 0) return "Oxfordshire";
+    if (c.indexOf("Hampshire") === 0) return "Hampshire";
+    return c;
+  }
+
+  function normSearch(t) {
+    return String(t || "").toLowerCase().replace(/[\s\-–—−_]/g, "");
+  }
+
   function getDatesIgnoringWindow() {
     const q = state.search.trim().toLowerCase();
     return DATES.filter(d => {
-      if (state.county && d.county !== state.county) return false;
+      if (state.county && countyGroup(d.county) !== state.county) return false;
       if (state.period && d.period !== state.period) return false;
       if (state.material && d.material_group !== state.material) return false;
       if (state.method && d.dating_method !== state.method) return false;
@@ -700,7 +744,7 @@
       if (state.model && !hasLabel(d.model_labels, state.model)) return false;
       if (q) {
         const hay = ((d.lab_code || "") + " " + (d.site_name || "") + " " + (d.county || "") + " " + (d.material || "") + " " + (d.species || "") + " " + (d.context_description || "") + " " + (d.first_source_citation || "")).toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (!hay.includes(q) && !(normSearch(q) && normSearch(hay).includes(normSearch(q)))) return false;
       }
       return true;
     });
@@ -828,7 +872,10 @@
     if (d.measurement_certainty === "Published values conflict" && d.discrepancy_note) {
       callouts += '<div class="callout callout-conflict"><strong>Published age or error conflict</strong>' + usedHere + linkCitations(d.discrepancy_note) + "</div>";
     } else if (d.measurement_certainty === "Misprint resolved" && d.discrepancy_note) {
-      callouts += '<div class="callout callout-misprint"><strong>Misprint resolved in print</strong>' + usedHere + linkCitations(d.discrepancy_note) + "</div>";
+      callouts += '<div class="callout callout-misprint"><strong>' + ((d.lab_code === "OxA-35714" || d.lab_code === "OxA-35715") ? "Misprint resolved by inference" : "Misprint resolved in print") + '</strong>' + usedHere + linkCitations(d.discrepancy_note) + "</div>";
+    }
+    if (d.discrepancy_note && d.measurement_certainty !== "Published values conflict" && d.measurement_certainty !== "Misprint resolved") {
+      callouts += '<div class="callout callout-conflict"><strong>' + ((d.lab_code === "SUERC-76338" || d.lab_code === "SUERC-76339") ? "Related correction" : "Possible problem in the printed record") + '</strong>' + usedHere + linkCitations(d.discrepancy_note) + "</div>";
     }
     if (d.minor_print_differences) {
       callouts += '<div class="callout callout-minor"><strong>Minor differences in print (does not change measurement certainty)</strong>' + linkCitations(d.minor_print_differences) + "</div>";
@@ -837,7 +884,7 @@
     const body = document.getElementById("drawer-body");
     body.innerHTML =
       '<div class="two-part-box">' +
-        '<div class="certainty-card"><h3>1. Measurement record</h3>' + certaintyBadge(d.measurement_certainty) + '<p class="certainty-help">' + esc(certaintyExplanation(d.measurement_certainty)) + "</p></div>" +
+        '<div class="certainty-card"><h3>1. Measurement record</h3>' + certaintyBadge(d.measurement_certainty) + '<p class="certainty-help">' + esc((d.lab_code === "OxA-35714" || d.lab_code === "OxA-35715") ? "The ages of two measurements were printed the other way round. The correction is an inference from the published arithmetic, not a laboratory confirmation." : certaintyExplanation(d.measurement_certainty)) + "</p></div>" +
         '<div class="certainty-card"><h3>2. Claim assessments</h3>' + vSummary + "</div>" +
       "</div>" +
       '<dl class="spec-grid">' +
@@ -902,12 +949,12 @@
     const mapFilter = document.getElementById("sites-map-filter").value;
 
     const list = SITES.filter(s => {
-      if (county && s.county !== county) return false;
+      if (county && countyGroup(s.county) !== county) return false;
       if (mapFilter === "mapped" && !s.lat) return false;
       if (mapFilter === "unmapped" && s.lat) return false;
       if (q) {
         const hay = ((s.site_name || "") + " " + (s.county || "") + " " + (s.site_type || "") + " " + (s.os_grid_ref || "")).toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (!hay.includes(q) && !(normSearch(q) && normSearch(hay).includes(normSearch(q)))) return false;
       }
       return true;
     });
@@ -1212,7 +1259,7 @@
       if (acc && s.access_label !== acc) return false;
       if (q) {
         const hay = ((s.short_citation || "") + " " + (s.full_reference || "") + " " + (s.title || "") + " " + (s.authors || "") + " " + (s.year || "")).toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (!hay.includes(q) && !(normSearch(q) && normSearch(hay).includes(normSearch(q)))) return false;
       }
       return true;
     });
@@ -1289,6 +1336,8 @@
         (C.dates_unassessed || 0).toLocaleString() + " dates have not yet been paired with a chronological claim. " +
         (C.sites_unmapped || 0) + " sites have no verified published Ordnance Survey grid reference and are left off the map rather than estimated.</p>" +
 
+      "<h3 id=\"method-exception\">Exception for 15 Bulford assessments</h3><p>Normally, a date known only second-hand cannot support an assessment rated Sound. Fifteen assessments of Bulford dates are kept as Sound as a deliberate exception by the compiler: BU-A004, BU-A005, BU-A007, BU-A008, BU-A009, BU-A010, BU-A011, BU-A012, BU-A014, BU-A016, BU-A017, BU-A018, BU-A019, BU-A020 and BU-A021. The measurements were read in the full text of Greaney's 2022 thesis, which lists them from the unpublished Wessex Archaeology 2019 report, which has not been obtained. Each of these assessments, and each date record, carries a note saying so.</p>" +
+      "<h3 id=\"method-licence\">Licence</h3><p>Data and documentation: <a href=\"LICENSE-DATA\" target=\"_blank\" rel=\"noopener\">Creative Commons Attribution 4.0 International</a> (CC BY 4.0), except as stated below. Please credit Tim Daw. This licence covers this compilation and its original text; it doesn't claim rights over the cited publications. Viewer code: <a href=\"LICENSE\" target=\"_blank\" rel=\"noopener\">MIT Licence</a>. See the <a href=\"LICENSE-DATA-SCOPE.md\" target=\"_blank\" rel=\"noopener\">scope of the data licence</a>.</p><p><strong>Entries taken from the CBA Radiocarbon Index are under its own terms, not CC BY 4.0.</strong> The Archaeology Data Service (ADS) record for the <a href=\"https://doi.org/10.5284/1017767\" target=\"_blank\" rel=\"noopener\">CBA Radiocarbon Index</a> states that its data copyright belongs to the Council for British Archaeology and English Heritage, unless otherwise stated, and that the work is licensed under the <a href=\"https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/\" target=\"_blank\" rel=\"noopener\">ADS Terms of Use and Access</a>. Those ADS terms are for research, learning and teaching; they require acknowledgement, require contributions made by adapting the material to be distributed in the public domain, and do not allow the material to be sold to a third party.</p><p>In data/dates.csv, 36 dates have the CBA Radiocarbon Index as their first source: filter first_source_id for CBA2012. The same source code is the source_id of 7 claims in data/claims.csv and 50 assessments in data/pairings.csv.</p><p>Other records also take or quote details from the index, or mention it only for comparison. For example, NPL-239 and NPL-240 take their radiocarbon ages from it but name another first source. To find all records that mention the index, search the downloaded files for \"CBA\": this finds 223 dates (the 36 above and 187 others), 35 sites, 7 claims and 64 assessments.</p>" +
       "<h3>Glossary</h3>" +
       '<dl class="glossary-list">' +
         '<div class="glossary-item"><dt>Radiocarbon years (BP)</dt><dd>Uncalibrated laboratory ages expressed as years “Before Present” (conventionally AD 1950), written with a one-standard-deviation error such as 4330 &plusmn; 18 BP. They must be calibrated to obtain calendar dates.</dd></div>' +
@@ -1353,6 +1402,7 @@
     if (state.check) p.set("check", state.check);
     if (state.model) p.set("model", state.model);
     if (state.site) p.set("site", state.site);
+    if (state.timelineSpan && state.timelineSpan !== "neolithic") p.set("span", state.timelineSpan);
     if (state.winStart !== null) p.set("from", String(state.winStart));
     if (state.winEnd !== null) p.set("to", String(state.winEnd));
     const qs = p.toString();
@@ -1397,9 +1447,16 @@
       state.check = p.get("check") || "";
       state.model = p.get("model") || "";
       state.site = p.get("site") || "";
+      if (p.get("span")) {
+        state.timelineSpan = p.get("span");
+        document.querySelectorAll(".preset-btn").forEach(x => x.classList.toggle("is-active", x.dataset.span === state.timelineSpan));
+      }
       if (p.get("from") && p.get("to")) {
         state.winStart = Number(p.get("from"));
         state.winEnd = Number(p.get("to"));
+      } else if (p.get("span") === "all") {
+        state.winStart = null;
+        state.winEnd = null;
       }
       syncFilterInputs();
       updateTimelineLabel();
@@ -1465,11 +1522,11 @@
     document.getElementById("nav-sources-count").textContent = String(C.sources || SOURCES.length);
 
     document.getElementById("opening-summary-strip").innerHTML =
-      "<span><strong>" + (C.dates || 0).toLocaleString() + "</strong> dates</span>" +
-      "<span><strong>" + (C.sites || 0).toLocaleString() + "</strong> sites (" + (C.sites_mapped || 0) + " mapped)</span>" +
-      "<span><strong>" + (C.claims || 0).toLocaleString() + "</strong> claims</span>" +
+      "<span><strong>" + (C.dates || 0).toLocaleString() + "</strong> dates from " + (C.sites_with_dates || 0) + " sites (" + (C.sites_with_dates_mapped || 0) + " of them mapped)</span>" +
+      "<span><strong>" + (C.sites || 0).toLocaleString() + "</strong> sites in the catalogue, " + (C.sites_mapped || 0) + " with a grid reference</span>" +
+      "<span><strong>" + (C.claims || 0).toLocaleString() + "</strong> claims (" + (C.claims_unassessed || 0) + " with no date assessed)</span>" +
       "<span><strong>" + (C.pairings || 0).toLocaleString() + "</strong> assessments</span>" +
-      "<span><strong>" + (C.sources || 0).toLocaleString() + "</strong> sources</span>";
+      "<span><strong>" + (C.sources || 0).toLocaleString() + "</strong> sources (" + (C.sources_linked || 0) + " linked to a date, claim or assessment)</span>";
 
     document.getElementById("unmapped-sites-note").textContent =
       (C.sites_unmapped || 0) + " sites without a published grid reference are included in the catalogue and Sites view.";
@@ -1495,9 +1552,9 @@
     });
 
     // Populate filter dropdowns
-    const counties = Array.from(new Set(DATES.map(d => d.county).filter(Boolean))).sort();
+    const counties = Array.from(new Set(DATES.map(d => countyGroup(d.county)).filter(Boolean))).sort();
     populateSelect("filter-county", counties);
-    populateSelect("sites-county-filter", counties);
+    populateSelect("sites-county-filter", Array.from(new Set(SITES.map(s => countyGroup(s.county)).filter(Boolean))).sort());
     populateSelect("filter-period", [
       "Pre-Neolithic (before 4000 BC)",
       "Early Neolithic (4000–3400 BC)",
@@ -1557,7 +1614,8 @@
         stopPlay();
         state.timelineSpan = b.dataset.span;
         document.querySelectorAll(".preset-btn").forEach(x => x.classList.toggle("is-active", x === b));
-        if (b.dataset.span === "early") { state.winStart = -4000; state.winEnd = -3400; }
+        if (b.dataset.span === "neolithic") { state.winStart = -4000; state.winEnd = -2200; }
+        else if (b.dataset.span === "early") { state.winStart = -4000; state.winEnd = -3400; }
         else if (b.dataset.span === "middle") { state.winStart = -3400; state.winEnd = -2900; }
         else if (b.dataset.span === "late") { state.winStart = -2900; state.winEnd = -2450; }
         else if (b.dataset.span === "beaker") { state.winStart = -2450; state.winEnd = -2200; }
@@ -1569,8 +1627,12 @@
     });
     document.getElementById("btn-clear-window").addEventListener("click", () => {
       stopPlay();
-      state.winStart = null;
-      state.winEnd = null;
+      if (state.timelineSpan === "neolithic") { state.winStart = -4000; state.winEnd = -2200; }
+      else if (state.timelineSpan === "early") { state.winStart = -4000; state.winEnd = -3400; }
+      else if (state.timelineSpan === "middle") { state.winStart = -3400; state.winEnd = -2900; }
+      else if (state.timelineSpan === "late") { state.winStart = -2900; state.winEnd = -2450; }
+      else if (state.timelineSpan === "beaker") { state.winStart = -2450; state.winEnd = -2200; }
+      else { state.winStart = null; state.winEnd = null; }
       updateTimelineLabel();
       state.page = 1;
       applyFiltersAndRender(true);
@@ -1614,7 +1676,9 @@
       stopPlay();
       state.search = ""; state.county = ""; state.period = ""; state.material = "";
       state.method = ""; state.certainty = ""; state.verdict = ""; state.check = ""; state.model = ""; state.site = "";
-      state.winStart = null; state.winEnd = null; state.page = 1;
+      state.timelineSpan = "neolithic";
+      state.winStart = -4000; state.winEnd = -2200; state.page = 1;
+      document.querySelectorAll(".preset-btn").forEach(x => x.classList.toggle("is-active", x.dataset.span === "neolithic"));
       syncFilterInputs();
       updateTimelineLabel();
       applyFiltersAndRender(true);
@@ -1676,6 +1740,7 @@
       }
     });
 
+    wireTimelineDrag();
     renderMethodView();
     initMap();
     window.addEventListener("hashchange", applyHash);

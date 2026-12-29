@@ -359,7 +359,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .timeline-svg-wrap {
   padding: 6px 16px 14px;
   user-select: none;
-  touch-action: pan-y;
+  touch-action: none;
 }
 .timeline-svg-wrap svg {
   display: block;
