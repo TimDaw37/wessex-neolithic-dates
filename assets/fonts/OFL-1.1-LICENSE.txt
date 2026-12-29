@@ -1,0 +1,9 @@
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+
+Vendored webfont subsets included in this directory:
+- Newsreader (Copyright 2020 The Newsreader Project Authors, https://github.com/productiontype/Newsreader)
+- Source Sans 3 (Copyright 2010-2023 Adobe, https://github.com/adobe-fonts/source-sans)
+- IBM Plex Mono (Copyright 2017 IBM Corp., https://github.com/IBM/plex)
+
+All three families are distributed under the SIL Open Font License, Version 1.1 (OFL-1.1):
+https://openfontlicense.org/open-font-license-official-text/
