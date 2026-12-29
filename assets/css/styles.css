@@ -564,6 +564,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .badge-rust { background: var(--rust-bg); color: var(--rust); }
 .badge-slate { background: var(--slate-bg); color: var(--slate); }
 .badge-stone { background: var(--stone-bg); color: var(--stone); }
+.badge-model { background: #eef2f6; color: #24384a; border: 1px solid #c5d0da; }
 .badge-stack { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .pagination-bar {

@@ -163,12 +163,22 @@
               </select>
             </label>
             <label class="field">
-              <span>How it was checked</span>
+              <span>Independent check</span>
               <select id="filter-check">
-                <option value="">Any check status</option>
-                <option value="Checked twice (agreed)">Checked twice (agreed)</option>
-                <option value="Checked twice (resolved)">Checked twice (resolved)</option>
-                <option value="Checked once">Checked once</option>
+                <option value="">Any</option>
+                <option value="Checked and agreed">Checked and agreed</option>
+                <option value="Checkers differed, changed">Checkers differed, changed</option>
+                <option value="Checkers differed, kept">Checkers differed, kept</option>
+                <option value="Not in the check">Not in the check</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Claim relies on a statistical model</span>
+              <select id="filter-model">
+                <option value="">Any</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+                <option value="Not known">Not known</option>
               </select>
             </label>
             <label class="field">
@@ -237,7 +247,7 @@
     <section id="view-unsure" class="view" hidden aria-label="What we are unsure of">
       <div class="section-header">
         <h2>What we’re unsure of</h2>
-        <p class="section-intro">An open catalogue should make its uncertainties easy to find. Every record below has an unresolved conflict in print, a resolved misprint worth noting, a second-hand source, an open-ended measurement, a claim that could not be judged, or a record checked once.</p>
+        <p class="section-intro">An open catalogue should make its uncertainties easy to find. Every record below has an unresolved conflict in print, a resolved misprint worth noting, a second-hand source, an open-ended measurement, or a claim that could not be judged. It also lists the assessments that were not in the independent check. An independent reader re-read 607 of the 4,230 date–claim assessments. Weighted to the whole set, the two readings agreed on about 79% of verdicts, so a second reader would probably judge some of the others differently. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.</p>
       </div>
       <div class="unsure-tabs" id="unsure-tabs" role="tablist"></div>
       <div class="unsure-explain" id="unsure-explain"></div>

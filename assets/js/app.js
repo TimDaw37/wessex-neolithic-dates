@@ -130,9 +130,21 @@
   }
 
   function checkBadge(c) {
-    if (c === "Checked twice (agreed)") return '<span class="badge badge-sage">&#10003;&#10003; Checked twice (agreed)</span>';
-    if (c === "Checked twice (resolved)") return '<span class="badge badge-bronze">&#10003; Checked twice (resolved)</span>';
-    return '<span class="badge badge-stone">&#9675; Checked once</span>';
+    const label = c || "Not in the check";
+    let cls = "badge-stone", icon = "&#9675;";
+    if (label === "Checked and agreed") { cls = "badge-sage"; icon = "&#10003;"; }
+    else if (label === "Checkers differed, changed") { cls = "badge-bronze"; icon = "&#8646;"; }
+    else if (label === "Checkers differed, kept") { cls = "badge-bronze"; icon = "&#8646;"; }
+    return '<span class="badge ' + cls + '" title="Independent check: ' + esc(label) + '"><span aria-hidden="true">' + icon + "</span> " + esc(label) + "</span>";
+  }
+
+  function modelBadge(m) {
+    const label = m || "Not known";
+    return '<span class="badge badge-model" title="Whether the claim relies on a statistical model">Model: ' + esc(label) + "</span>";
+  }
+
+  function hasLabel(list, want) {
+    return String(list || "").split(";").map(x => x.trim()).includes(want);
   }
 
   // ==================== STATE ====================
@@ -151,6 +163,7 @@
     certainty: "",
     verdict: "",
     check: "",
+    model: "",
     site: "",
     timelineSpan: "neolithic", // neolithic (4000-2200 BC) | early | middle | late | beaker | all
     winStart: null, // negative BC
@@ -683,7 +696,8 @@
           return false;
         }
       }
-      if (state.check && !(d.check_statuses || "").includes(state.check)) return false;
+      if (state.check && !hasLabel(d.independent_checks || d.check_statuses, state.check)) return false;
+      if (state.model && !hasLabel(d.model_labels, state.model)) return false;
       if (q) {
         const hay = ((d.lab_code || "") + " " + (d.site_name || "") + " " + (d.county || "") + " " + (d.material || "") + " " + (d.species || "") + " " + (d.context_description || "") + " " + (d.first_source_citation || "")).toLowerCase();
         if (!hay.includes(q)) return false;
@@ -706,7 +720,7 @@
     });
 
     // Update active filter badge
-    const activeCount = [state.county, state.period, state.material, state.method, state.certainty, state.verdict, state.check, state.site].filter(Boolean).length;
+    const activeCount = [state.county, state.period, state.material, state.method, state.certainty, state.verdict, state.check, state.model, state.site].filter(Boolean).length;
     const badge = document.getElementById("active-filter-badge");
     const resetBtn = document.getElementById("btn-reset-filters");
     if (badge) {
@@ -860,7 +874,7 @@
           return '<div class="pairing-card">' +
             '<div class="pairing-head">' +
               '<div class="pairing-claim">' + linkCitations(c.claim_text || p.claim_id) + "</div>" +
-              '<div class="badge-stack">' + verdictBadge(p.final_verdict) + checkBadge(p.check_status) + "</div>" +
+              '<div class="badge-stack">' + verdictBadge(p.final_verdict) + modelBadge(p.claim_relies_on_model) + checkBadge(p.independent_check || p.check_status) + "</div>" +
             "</div>" +
             '<div class="cell-sub">' + (c.claimed_range ? "Claimed range: <strong>" + esc(c.claimed_range) + "</strong> &middot; " : "") +
               (c.source_citation ? "Source: " + linkCitations(c.source_citation) : "") + "</div>" +
@@ -1083,9 +1097,16 @@
     },
     {
       id: "singlecheck",
-      label: "Checked once or resolved",
-      explain: "Assessments that either received a single check or were settled after two checks disagreed (and have not had a further independent re-check).",
-      getRows: () => ensurePairingsLoaded().then(ps => ps.filter(p => p.check_status !== "Checked twice (agreed)")),
+      label: "Not in the independent check",
+      explain: "Assessments that the independent reader did not re-read. Only 607 of the 4,230 assessments were in that check, and weighted to the whole set the two readings agreed on about 79% of verdicts, so some of these would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain.",
+      getRows: () => ensurePairingsLoaded().then(ps => ps.filter(p => (p.independent_check || p.check_status) === "Not in the check")),
+      kind: "pairing",
+    },
+    {
+      id: "differed",
+      label: "Checkers differed",
+      explain: "Assessments where the independent reader and the earlier verdict differed. Some were changed and some were kept. This does not mean every other assessment was verified.",
+      getRows: () => ensurePairingsLoaded().then(ps => ps.filter(p => String(p.independent_check || "").startsWith("Checkers differed"))),
       kind: "pairing",
     },
   ];
@@ -1101,7 +1122,8 @@
       openended: mc["Incomplete or open-ended"] || 0,
       cannottell: vc["Cannot tell"] || 0,
       unassessed: (META.counts && META.counts.dates_unassessed) || 0,
-      singlecheck: (cc["Checked once"] || 0) + (cc["Checked twice (resolved)"] || 0),
+      singlecheck: cc["Not in the check"] || 0,
+      differed: (cc["Checkers differed, changed"] || 0) + (cc["Checkers differed, kept"] || 0),
     };
     const host = document.getElementById("unsure-tabs");
     host.innerHTML = UNSURE_DEFS.map(t =>
@@ -1147,7 +1169,7 @@
           "</tr>";
         }).join("");
       } else {
-        thead.innerHTML = "<tr><th>Lab code</th><th>Site &amp; claim</th><th>Assessment</th><th>How it was checked</th><th>Reasoning</th></tr>";
+        thead.innerHTML = "<tr><th>Lab code</th><th>Site &amp; claim</th><th>Assessment</th><th>Model / independent check</th><th>Reasoning</th></tr>";
         tbody.innerHTML = slice.map(p => {
           const d = dateByLab.get(p.lab_code) || {};
           const c = claimById.get(p.claim_id) || {};
@@ -1155,7 +1177,7 @@
             '<td><span class="lab-link">' + esc(p.lab_code) + "</span></td>" +
             "<td><strong>" + esc(d.site_name || "") + '</strong><span class="cell-sub">' + linkCitations(c.claim_text || p.claim_id) + "</span></td>" +
             "<td>" + verdictBadge(p.final_verdict) + "</td>" +
-            "<td>" + checkBadge(p.check_status) + "</td>" +
+            "<td>" + modelBadge(p.claim_relies_on_model) + " " + checkBadge(p.independent_check || p.check_status) + "</td>" +
             "<td>" + linkCitations(p.reasoning || "") + "</td>" +
           "</tr>";
         }).join("");
@@ -1247,11 +1269,18 @@
         "<li><strong>2. Claim assessment:</strong> whether a specific date reliably supports a specific published claim (<em>Sound</em>, <em>Usable with a caveat</em>, <em>Not reliable for this claim</em>, or <em>Cannot tell</em>). One date can be sound for one claim and unreliable for another.</li>" +
       "</ul>" +
 
+      "<h3>Independent check</h3>" +
+      "<p>An independent reader re-read " + ((cc["Checked and agreed"] || 0) + (cc["Checkers differed, changed"] || 0) + (cc["Checkers differed, kept"] || 0)).toLocaleString() + " of the " + (C.pairings || 0).toLocaleString() + " date–claim assessments. " +
+        (cc["Checked and agreed"] || 0).toLocaleString() + " were checked and agreed, " +
+        (cc["Checkers differed, changed"] || 0).toLocaleString() + " were changed after the readers differed, and " +
+        (cc["Checkers differed, kept"] || 0).toLocaleString() + " were kept after the readers differed. The other " +
+        (cc["Not in the check"] || 0).toLocaleString() + " were not in the check. Weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts outside the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.</p>" +
+
+      "<h3>Statistical models</h3>" +
+      "<p>Each assessment also says whether the claim relies on a statistical model: yes, no, or not known. This label is separate from the verdict and does not change it. A claim that relies on a model is not, for that reason alone, less reliable.</p>" +
+
       "<h3>Limits and AI disclosure</h3>" +
-      "<p>Extraction, cross-checking, and text drafting were carried out using AI-assisted workflows under the direction of Tim Daw (sarsen.org). The catalogue is not peer reviewed. Of the " + (C.pairings || 0).toLocaleString() + " assessments, " +
-        (cc["Checked twice (agreed)"] || 0).toLocaleString() + " were checked twice and agreed, " +
-        (cc["Checked twice (resolved)"] || 0).toLocaleString() + " were settled after two checks disagreed (without a further independent re-check), and " +
-        (cc["Checked once"] || 0).toLocaleString() + " received a single check. " +
+      "<p>Extraction, cross-checking, and text drafting were carried out using AI-assisted workflows under the direction of Tim Daw (sarsen.org). The catalogue is not peer reviewed. " +
         (C.dates_unassessed || 0).toLocaleString() + " dates have not yet been paired with a chronological claim. " +
         (C.sites_unmapped || 0) + " sites have no verified published Ordnance Survey grid reference and are left off the map rather than estimated.</p>" +
 
@@ -1264,6 +1293,8 @@
         '<div class="glossary-item"><dt>Terminus post quem / ante quem</dt><dd>A <em>terminus post quem</em> (TPQ) is an earliest possible date: the event happened on or after the date of the sample. A <em>terminus ante quem</em> (TAQ) is a latest possible date: the event happened before the sample was deposited.</dd></div>' +
         '<div class="glossary-item"><dt>δ¹³C, δ¹⁵N and C:N</dt><dd>Stable isotope and collagen-quality measurements used to check sample preservation and diet (for example, whether marine or freshwater fish could make a human bone appear older than it is).</dd></div>' +
         '<div class="glossary-item"><dt>British Museum 1980–84 fault window</dt><dd>Between 1980 and 1984 (codes BM-1700 to BM-2315) a laboratory calibration error made many British Museum dates too young by roughly 200–300 years. Revised values carry an R or N suffix (Bowman et al. 1990).</dd></div>' +
+        '<div class="glossary-item"><dt>Claim relies on a statistical model</dt><dd>Yes means the published claim depends on a statistical model, such as a Bayesian model that combines many dates. No means it does not. Not known means the sources read do not show which. This is separate from whether the date supports the claim.</dd></div>' +
+        '<div class="glossary-item"><dt>Independent check</dt><dd>Whether an independent reader re-read the assessment. <em>Checked and agreed</em> means the two readings gave the same verdict. <em>Checkers differed, changed</em> means they differed and the verdict was changed. <em>Checkers differed, kept</em> means they differed and the earlier verdict was kept. <em>Not in the check</em> means this assessment was not among those re-read. Most assessments were not in the check.</dd></div>' +
         '<div class="glossary-item"><dt>Ordnance Survey grid reference</dt><dd>British National Grid coordinates (such as SU 122 421) published in excavation reports, the National Heritage List for England, or Historic Environment Records, converted to latitude and longitude for mapping.</dd></div>' +
       "</dl>";
   }
@@ -1315,6 +1346,7 @@
     if (state.certainty) p.set("certainty", state.certainty);
     if (state.verdict) p.set("verdict", state.verdict);
     if (state.check) p.set("check", state.check);
+    if (state.model) p.set("model", state.model);
     if (state.site) p.set("site", state.site);
     if (state.winStart !== null) p.set("from", String(state.winStart));
     if (state.winEnd !== null) p.set("to", String(state.winEnd));
@@ -1358,6 +1390,7 @@
       state.certainty = p.get("certainty") || "";
       state.verdict = p.get("verdict") || "";
       state.check = p.get("check") || "";
+      state.model = p.get("model") || "";
       state.site = p.get("site") || "";
       if (p.get("from") && p.get("to")) {
         state.winStart = Number(p.get("from"));
@@ -1378,6 +1411,7 @@
     document.getElementById("filter-certainty").value = state.certainty;
     document.getElementById("filter-verdict").value = state.verdict;
     document.getElementById("filter-check").value = state.check;
+    if (document.getElementById("filter-model")) document.getElementById("filter-model").value = state.model;
     document.getElementById("filter-site").value = state.site;
   }
 
@@ -1562,6 +1596,7 @@
     bindSel("filter-certainty", "certainty");
     bindSel("filter-verdict", "verdict");
     bindSel("filter-check", "check");
+    bindSel("filter-model", "model");
     bindSel("filter-site", "site");
 
     document.getElementById("btn-toggle-filters").addEventListener("click", () => {
@@ -1573,7 +1608,7 @@
     document.getElementById("btn-reset-filters").addEventListener("click", () => {
       stopPlay();
       state.search = ""; state.county = ""; state.period = ""; state.material = "";
-      state.method = ""; state.certainty = ""; state.verdict = ""; state.check = ""; state.site = "";
+      state.method = ""; state.certainty = ""; state.verdict = ""; state.check = ""; state.model = ""; state.site = "";
       state.winStart = null; state.winEnd = null; state.page = 1;
       syncFilterInputs();
       updateTimelineLabel();

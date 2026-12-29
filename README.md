@@ -1,12 +1,14 @@
 # Wessex Neolithic Dates
 
-An open catalogue and interactive browser of 1,554 published scientific dates (1,512 radiocarbon and 42 luminescence), 154 sites (147 mapped with published Ordnance Survey grid references), 777 published chronological claims, 4,137 date-claim assessments, and 556 bibliographic sources (320 read in full text).
+An open catalogue and interactive browser of 1,554 published scientific dates (1,512 radiocarbon and 42 luminescence), 154 sites (147 mapped with published Ordnance Survey grid references), 777 published chronological claims, 4,230 date-claim assessments, and 556 bibliographic sources (321 read in full text).
 
 Compiled using AI-assisted workflows under the direction of Tim Daw (https://www.sarsen.org). Not peer reviewed.
 
 Live viewer: https://timdaw37.github.io/wessex-neolithic-dates/
 
-The verdicts are being rechecked and some will change in the next version.
+Version 4 of the assessments. An independent reader re-read 607 of the 4,230 date-claim assessments. Weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts among the 3,623 assessments that were not in the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.
+
+Each assessment also says whether the claim relies on a statistical model (yes, no or not known). This is recorded separately and does not change the verdict.
 
 ## Opening locally
 

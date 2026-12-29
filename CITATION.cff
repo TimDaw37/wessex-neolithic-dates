@@ -12,6 +12,6 @@ version: "1.0.0-preview"
 abstract: >-
   An open dataset and static viewer of 1,554 published scientific dates
   (1,512 radiocarbon and 42 luminescence), 154 sites,
-  777 chronological claims, 4,137 date-claim assessments, and
+  777 chronological claims, 4,230 date-claim assessments, and
   556 sources from Neolithic Wessex.
   Produced using AI-assisted workflows under the direction of Tim Daw (sarsen.org); not peer reviewed.
