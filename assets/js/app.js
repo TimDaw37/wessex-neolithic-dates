@@ -822,10 +822,13 @@
     const iso = [d.delta13c || "not reported", d.delta15n || "not reported", d.cn_ratio || "not reported"].join(" / ");
 
     let callouts = "";
+    // Say which value the catalogue uses, so a conflict note shows both sides.
+    const usedHere = d.uncal_age_bp && d.uncal_error
+      ? "<strong>The catalogue uses " + esc(d.uncal_age_bp) + " &plusmn; " + esc(d.uncal_error) + " BP.</strong> First source: " + linkCitations(d.first_source_citation || "not recorded") + (/^(Pp?\. ?\d|Table )/.test(d.first_source_page || "") ? ", " + esc(d.first_source_page.replace(/^P/, "p")) : "") + ".<br>" : "";
     if (d.measurement_certainty === "Published values conflict" && d.discrepancy_note) {
-      callouts += '<div class="callout callout-conflict"><strong>Published age or error conflict</strong>' + linkCitations(d.discrepancy_note) + "</div>";
+      callouts += '<div class="callout callout-conflict"><strong>Published age or error conflict</strong>' + usedHere + linkCitations(d.discrepancy_note) + "</div>";
     } else if (d.measurement_certainty === "Misprint resolved" && d.discrepancy_note) {
-      callouts += '<div class="callout callout-misprint"><strong>Misprint resolved in print</strong>' + linkCitations(d.discrepancy_note) + "</div>";
+      callouts += '<div class="callout callout-misprint"><strong>Misprint resolved in print</strong>' + usedHere + linkCitations(d.discrepancy_note) + "</div>";
     }
     if (d.minor_print_differences) {
       callouts += '<div class="callout callout-minor"><strong>Minor differences in print (does not change measurement certainty)</strong>' + linkCitations(d.minor_print_differences) + "</div>";
