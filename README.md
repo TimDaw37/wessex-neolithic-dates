@@ -1,18 +1,30 @@
 # Wessex Neolithic Dates
 
-An open catalogue and interactive browser of 1,554 published scientific dates (1,512 radiocarbon and 42 luminescence). The dates come from 127 sites; the catalogue lists 154 sites in all, and the other 27 have a published claim but no date in the catalogue. 147 sites have a published Ordnance Survey grid reference, but the map draws only the 124 of those that have dates. There are 777 published chronological claims, of which 64 have no date assessed against them, 4,230 date-claim assessments, and 556 bibliographic source records (321 read in full text). 215 of those source records are linked to a date, claim or assessment, and some works are listed more than once under different codes.
+An open catalogue and interactive browser of 1,554 published scientific dates (1,512 radiocarbon and 42 luminescence). The dates come from 130 sites; the catalogue lists 159 site entries in all, and the other 29 have no date in the catalogue (27 have a published claim and 2 have no claim of their own). 158 entries have a published Ordnance Survey grid reference and 1 does not. The map initially draws the 130 entries that have dates; the other 28 located entries can be shown with "Show sites without dates". There are 777 published chronological claims, of which 64 have no date assessed against them, 4,230 date-claim assessments, and 557 bibliographic source records (322 read in full text). 215 of those source records are linked to a date, claim or assessment, and some works are listed more than once under different codes.
 
 Compiled using AI-assisted workflows under the direction of Tim Daw (https://www.sarsen.org). Not peer reviewed.
 
 Live viewer: https://chronology.sarsen.org/
 
-Version 4.1 of the assessments. A second AI-assisted reading, made without sight of the first verdicts, covered 607 of the 4,230 date-claim assessments. It was not done by a human specialist. In the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts among the 3,623 assessments that were not in the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.
+Version 4.2 of the catalogue. Changes since version 4.1: Nine assessments of interpretations in Marshall et al. 2012, Table 5, were changed from Usable with a caveat to Sound: STO-C129, STO-C130, STO-C131, STO-C132, STO-C133, STO-C134, STO-C135, STO-C138 and STO-C139. Each concerns a sample that the report identifies as later or older material in the feature. These assessments are Sound only for that finding, not as evidence for the date of the monument. None of the nine was in the independent check. The explanations for 14 other assessments were also corrected. A second AI-assisted reading, made without sight of the first verdicts, covered 607 of the 4,230 date-claim assessments. It was not done by a human specialist. In the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts among the 3,623 assessments that were not in the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.
 
 Each assessment also says whether the claim relies on a statistical model (yes, no or not known). This is recorded separately and does not change the verdict.
 
 ## Opening locally
 
 Double-click index.html in any modern browser, or serve the folder over HTTP. All data files (data/*.csv, data/*.json) are plain text and ready for independent analysis.
+
+## Locations
+
+The published grid reference, its source and its precision are recorded for each located site in data/sites.csv (os_grid_ref, coord_source, coord_url and coord_precision). A ten-figure reference normally identifies a 1 m square, an eight-figure reference a 10 m square, a six-figure reference a 100 m square and a four-figure reference a 1,000 m square. The plotted point is the centre of the square. Where a reference describes an excavation area, or where sources disagree, the precision and notes say so.
+
+The field related_site_ids links entries created by splitting Wilsford Down / Fargo Wood and the Barton Stacey pipeline. The combined Wilsford Down / Fargo Wood entry is retained for the claim that covers both places and has no single grid reference.
+
+## Sources and code
+
+240 of the 557 source records have no web link and 317 do. Many sources are books, older journal articles, unpublished reports or theses for which no DOI or stable online address was recorded. A record without a link still gives the bibliographic reference, and the absence of a link does not mean the source was not read.
+
+Project repository: [https://github.com/TimDaw37/wessex-neolithic-dates](https://github.com/TimDaw37/wessex-neolithic-dates).
 
 ## Maps
 
@@ -21,8 +33,8 @@ If the place-name map cannot be drawn, the viewer falls back to Relief, and then
 
 ## Licence
 
-- **Viewer code** (`index.html`, `assets/css/` and `assets/js/`): [MIT Licence](LICENSE).
-- **Data and documentation** (`data/`, `README.md`, `METHOD.md` and `CITATION.cff`): [Creative Commons Attribution 4.0 International](LICENSE-DATA). Please credit Tim Daw (https://www.sarsen.org). This licence covers this compilation and its original text; it doesn't claim rights over the cited publications.
+- **Viewer code** (`index.html`, `assets/css/` and `assets/js/`): [MIT Licence](licences.html#mit).
+- **Data and documentation** (`data/`, `README.md`, `METHOD.md` and `CITATION.cff`): [Creative Commons Attribution 4.0 International](licences.html#cc-by). Please credit Tim Daw (https://www.sarsen.org). This licence covers this compilation and its original text; it doesn't claim rights over the cited publications.
 - **Exception for the CBA Radiocarbon Index** (see also [scope of the data licence](LICENSE-DATA-SCOPE.md)):
 
   Entries taken from the CBA Radiocarbon Index are under its own terms, not CC BY 4.0. The Archaeology Data Service (ADS) record for the [CBA Radiocarbon Index](https://doi.org/10.5284/1017767) states that its data copyright belongs to the Council for British Archaeology and English Heritage, unless otherwise stated, and that the work is licensed under the [ADS Terms of Use and Access](https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/). Those ADS terms are for research, learning and teaching; they require acknowledgement, require contributions made by adapting the material to be distributed in the public domain, and do not allow the material to be sold to a third party.

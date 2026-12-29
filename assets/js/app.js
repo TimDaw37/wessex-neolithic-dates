@@ -85,6 +85,13 @@
     });
   }
 
+  function linkSiteNotes(text) {
+    return String(text || "").split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => {
+      if (i % 2 === 0) return linkCitations(part);
+      const m = part.match(/^(.*?)([.,;:)]*)$/);
+      return '<a href="' + esc(m[1]) + '" target="_blank" rel="noopener">' + esc(m[1]) + '</a>' + esc(m[2]);
+    }).join("");
+  }
   function fmtYear(y) {
     if (y === "" || y === null || y === undefined || isNaN(Number(y))) return "";
     const n = Math.round(Number(y));
@@ -369,6 +376,28 @@
     return { baseBySite, activeBySite };
   }
 
+  function undatedMapSites() {
+    if (!state.showUndated) return [];
+    if (state.period || state.material || state.method || state.certainty || state.verdict || state.check || state.model) return [];
+    const q = state.search.trim().toLowerCase();
+    return SITES.filter(s => {
+      if (!s.lat || !s.lon || Number(s.date_count) > 0) return false;
+      if (state.county && countyGroup(s.county) !== state.county) return false;
+      if (state.site && s.site_id !== state.site) return false;
+      if (q) {
+        const text = [s.site_id, s.site_name, s.other_names, s.county, s.os_grid_ref, s.her_number].join(" ");
+        const cm = getSearchMatches(q).claims.some(c => c.site_id === s.site_id || (c.site_id === "WFD-WILSFORD_DOWN_FARGO" && relatedSites(s).some(x => x.site_id === c.site_id)));
+        if (!searchMatches(text, q) && !cm) return false;
+      }
+      return true;
+    });
+  }
+  function coordinateKey(s) { return Number(s.lat).toFixed(5) + "," + Number(s.lon).toFixed(5); }
+  function sharedSites(s, visible) {
+    const k = coordinateKey(s);
+    return visible.filter(x => coordinateKey(x) === k);
+  }
+
   function renderMapMarkers() {
     const { baseBySite, activeBySite } = computeSiteMapStats();
     const hasWindow = state.winStart !== null && state.winEnd !== null;
@@ -386,6 +415,8 @@
         : totalMapped + " mapped sites shown (" + filteredDates.length.toLocaleString() + " matching dates)";
     }
 
+    const undated = undatedMapSites();
+    if (statusEl && state.showUndated) statusEl.textContent += " · " + undated.length + " sites without dates";
     if (state.mapLayer === "offline" || !leafletMap || !markerLayer) {
       if (state.mapLayer === "offline") renderOfflineMap();
       return;
@@ -399,7 +430,56 @@
       return aa - ba || (activeBySite.get(b.site_id) || 0) - (activeBySite.get(a.site_id) || 0);
     });
 
-    for (const s of ordered) {
+    const visible = ordered.concat(undated);
+    const drawn = new Set();
+    for (const s of visible) {
+      const group = sharedSites(s, visible);
+      if (group.length > 1) {
+        const k = coordinateKey(s);
+        if (drawn.has(k)) continue;
+        drawn.add(k);
+        // Use the largest member so smaller markers cannot completely cover it.
+        const pick = ordered.slice().reverse().filter(x => coordinateKey(x) === k);
+        const biggest = group.reduce((best, x) => (baseBySite.get(x.site_id) || 0) > (baseBySite.get(best.site_id) || 0) ? x : best, group[0]);
+        const n = baseBySite.get(biggest.site_id) || 0;
+        const active = group.some(x => !hasWindow || activeBySite.get(x.site_id));
+        const gm = L.circleMarker([Number(s.lat), Number(s.lon)], {
+          radius: Math.max(7, Math.min(20, 5.5 + Math.sqrt(n) * 1.45)),
+          fillColor: active ? "#964825" : "#8b908b", color: "#244f70", weight: 3, fillOpacity: 0.88
+        });
+        gm.siteIds = group.map(x => x.site_id);
+        gm.bindTooltip("<strong>" + group.length + " sites at " + esc(s.os_grid_ref) + "</strong><br>" +
+          group.map(x => esc(x.site_name)).join("<br>") + "<br><em>Click to choose a site</em>", { direction: "top", offset: [0, -4] });
+        const box = document.createElement("div");
+        const heading = document.createElement("strong");
+        heading.textContent = group.length + " sites share this grid reference";
+        box.appendChild(heading);
+        const ul = document.createElement("ul");
+        ul.style.paddingLeft = "18px";
+        for (const x of group) {
+          const li = document.createElement("li");
+          const link = document.createElement("a");
+          link.href = "#site/" + encodeURIComponent(x.site_id);
+          link.textContent = x.site_name + " (" + (baseBySite.get(x.site_id) || 0) + " dates)";
+          link.addEventListener("click", ev => { ev.preventDefault(); leafletMap.closePopup(); openSitePage(x.site_id); });
+          li.appendChild(link); ul.appendChild(li);
+        }
+        box.appendChild(ul);
+        gm.bindPopup(box);
+        gm.addTo(markerLayer);
+        continue;
+      }
+      if (!baseBySite.get(s.site_id)) {
+        const um = L.circleMarker([Number(s.lat), Number(s.lon)], {
+          radius: 6, fillColor: "#fcfaf5", color: "#244f70", weight: 2.2, fillOpacity: 0.95
+        });
+        um.siteIds = [s.site_id];
+        um.bindTooltip("<strong>" + esc(s.site_name) + "</strong><br>" + esc(s.county || "") + " &middot; " + esc(s.os_grid_ref) +
+          (s.coord_precision ? "<br>Precision: " + esc(s.coord_precision) : "") + "<br>No dates in the catalogue<br><em>Click to open site page</em>", { direction: "top", offset: [0, -4] });
+        um.on("click", () => openSitePage(s.site_id));
+        um.addTo(markerLayer);
+        continue;
+      }
       const actCount = activeBySite.get(s.site_id) || 0;
       const baseCount = baseBySite.get(s.site_id) || 0;
       const isActive = !hasWindow || actCount > 0;
@@ -413,9 +493,11 @@
       });
       const tip = "<strong>" + esc(s.site_name) + "</strong><br>" +
         esc(s.county || "") + (s.os_grid_ref ? " &middot; " + esc(s.os_grid_ref) : "") + "<br>" +
+        (s.coord_precision ? "Precision: " + esc(s.coord_precision) + "<br>" : "") +
         (hasWindow ? actCount + " dates in window (" + baseCount + " total)" : baseCount + " matching dates") +
         "<br><em>Click to open site page</em>";
       m.bindTooltip(tip, { direction: "top", offset: [0, -4] });
+      m.siteIds = [s.site_id];
       m.on("click", () => openSitePage(s.site_id));
       m.addTo(markerLayer);
     }
@@ -455,8 +537,21 @@
     for (const [lbl, lat, lon] of landmarks) {
       svg += '<text x="' + px(lon).toFixed(1) + '" y="' + py(lat).toFixed(1) + '" text-anchor="middle" fill="#8b8374" font-size="11" font-style="italic" font-family="Newsreader, Georgia, serif">' + esc(lbl) + "</text>";
     }
-    for (const s of SITES) {
-      if (!s.lat || !s.lon || !baseBySite.get(s.site_id)) continue;
+    const offlineVisible = SITES.filter(s => s.lat && s.lon && baseBySite.get(s.site_id)).concat(undatedMapSites());
+    const offlineDrawn = new Set();
+    for (const s of offlineVisible) {
+      const shared = sharedSites(s, offlineVisible);
+      if (shared.length > 1) {
+        const key = coordinateKey(s);
+        if (offlineDrawn.has(key)) continue;
+        offlineDrawn.add(key);
+        svg += '<circle class="off-site-dot" data-site-id="' + esc(shared.map(x => x.site_id).join("|")) + '" cx="' + px(Number(s.lon)).toFixed(1) + '" cy="' + py(Number(s.lat)).toFixed(1) + '" r="7" fill="#964825" stroke="#244f70" stroke-width="3" style="cursor:pointer"><title>' + esc(shared.map(x => x.site_name).join(" / ")) + '</title></circle>';
+        continue;
+      }
+      if (!baseBySite.get(s.site_id)) {
+        svg += '<circle class="off-site-dot" data-site-id="' + esc(s.site_id) + '" cx="' + px(Number(s.lon)).toFixed(1) + '" cy="' + py(Number(s.lat)).toFixed(1) + '" r="5" fill="#fcfaf5" stroke="#244f70" stroke-width="2" style="cursor:pointer"><title>' + esc(s.site_name) + ' (no dates in the catalogue)</title></circle>';
+        continue;
+      }
       const act = activeBySite.get(s.site_id) || 0;
       const base = baseBySite.get(s.site_id) || 0;
       const isAct = !hasWindow || act > 0;
@@ -467,7 +562,14 @@
     svg += "</svg>";
     host.innerHTML = svg;
     host.querySelectorAll(".off-site-dot").forEach(el => {
-      el.addEventListener("click", () => openSitePage(el.dataset.siteId));
+      el.addEventListener("click", () => {
+        const ids = el.dataset.siteId.split("|");
+        const chooser = document.getElementById("offline-site-chooser");
+        if (ids.length === 1) { if (chooser) chooser.hidden = true; openSitePage(ids[0]); return; }
+        chooser.innerHTML = "<p><strong>Sites sharing this grid reference</strong></p><ul>" + ids.map(id =>
+          '<li><a href="#site/' + encodeURIComponent(id) + '">' + esc(siteById.get(id).site_name) + '</a></li>').join("") + "</ul>";
+        chooser.hidden = false;
+      });
     });
   }
 
@@ -495,6 +597,7 @@
     const bins = 90;
     const binW = (maxY - minY) / bins;
     const rcCounts = new Array(bins).fill(0);
+    const timelineBins = {};
     const oslCounts = new Array(bins).fill(0);
 
     for (const d of baseDates) {
@@ -502,6 +605,7 @@
       const my = Number(d.median_year);
       if (my < minY || my > maxY) continue;
       const bi = Math.max(0, Math.min(bins - 1, Math.floor((my - minY) / binW)));
+      (timelineBins[bi] = timelineBins[bi] || []).push(d.lab_code);
       if (d.dating_method === "Luminescence (OSL)") oslCounts[bi]++;
       else rcCounts[bi]++;
     }
@@ -514,7 +618,7 @@
       ["Beaker", -2450, -2200, "#ebe4e8"],
     ];
 
-    let svg = '<svg id="timeline-svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Calibrated timeline of Wessex dates">';
+    let svg = '<svg id="timeline-svg" viewBox="0 0 ' + W + " " + H + '" role="group" aria-label="Calibrated timeline of Wessex dates">';
     svg += '<rect x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="#fcfaf5" stroke="#d8d0c1"/>';
 
     // Period bands
@@ -540,11 +644,20 @@
       const bx = (padL + i * barPx + 0.5).toFixed(1);
       const bw = Math.max(1.5, barPx - 1.2).toFixed(1);
       if (rcH > 0) {
-        svg += '<rect x="' + bx + '" y="' + (padT + plotH - rcH).toFixed(1) + '" width="' + bw + '" height="' + rcH.toFixed(1) + '" fill="' + (inWin ? "#1f5446" : "#b9bfb9") + '" rx="1"/>';
+        svg += '<rect class="timeline-bar" data-bin="' + i + '" x="' + bx + '" y="' + (padT + plotH - rcH).toFixed(1) + '" width="' + bw + '" height="' + rcH.toFixed(1) + '" fill="' + (inWin ? "#1f5446" : "#b9bfb9") + '" rx="1"/>';
       }
       if (oslH > 0) {
-        svg += '<rect x="' + bx + '" y="' + (padT + plotH - rcH - oslH).toFixed(1) + '" width="' + bw + '" height="' + oslH.toFixed(1) + '" fill="' + (inWin ? "#964825" : "#c7b9ae") + '" rx="1"/>';
+        svg += '<rect class="timeline-bar" data-bin="' + i + '" x="' + bx + '" y="' + (padT + plotH - rcH - oslH).toFixed(1) + '" width="' + bw + '" height="' + oslH.toFixed(1) + '" fill="' + (inWin ? "#964825" : "#c7b9ae") + '" rx="1"/>';
       }
+    }
+
+    // Later material in older features, older material in later features, and withdrawn measurements: hollow marks along the top
+    for (const d of baseDates) {
+      if (!(relAside(d) || d.sample_relation === REL_OLDER)) continue;
+      if (d.median_year === "" || d.median_year === undefined) continue;
+      const my = Number(d.median_year);
+      if (my < minY || my > maxY) continue;
+      svg += '<circle class="timeline-aside" data-lab="' + esc(d.lab_code) + '" cx="' + xOf(my).toFixed(1) + '" cy="' + (padT + 6) + '" r="3.2" fill="#ffffff" stroke="#6b5b4b" stroke-width="1.6"><title>' + esc(d.lab_code + " (" + d.site_name + "): " + relShort(d)) + "</title></circle>";
     }
 
     // Axis ticks
@@ -573,6 +686,52 @@
     // drag state lives outside this function and positions are read from the
     // current chart each time.
     const svgEl = document.getElementById("timeline-svg");
+    for (const [bin, labs] of Object.entries(timelineBins)) {
+      const i = Number(bin);
+      const label = labs.length === 1 ? chartDateLabel(dateByLab.get(labs[0])) :
+        labs.length + " dates, about " + fmtYear(minY + i * binW) + " to " + fmtYear(minY + (i + 1) * binW);
+      svgEl.querySelectorAll('.timeline-bar[data-bin="' + bin + '"]').forEach((bar, j) => {
+        bar.dataset.title = label;
+        bar.setAttribute("aria-label", label);
+        bar.setAttribute("role", "button");
+        bar.setAttribute("aria-haspopup", "dialog");
+        bar.setAttribute("tabindex", "-1");
+        if (j > 0) { bar.removeAttribute("role"); bar.removeAttribute("tabindex"); bar.removeAttribute("aria-label"); }
+        const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        title.textContent = label;
+        bar.appendChild(title);
+      });
+    }
+    svgEl.querySelectorAll(".timeline-aside").forEach(el => {
+      markChartDate(el, el.dataset.lab);
+      el.setAttribute("tabindex", "-1");
+    });
+    const firstMark = svgEl.querySelector('.timeline-bar[tabindex], [data-chart-date]');
+    if (firstMark) firstMark.setAttribute("tabindex", "0");
+    svgEl.setAttribute("aria-label", "Calibrated timeline of Wessex dates. Use the arrow keys to move between dates.");
+    let hint = document.getElementById("timeline-select-hint");
+    if (!hint) {
+      hint = document.createElement("p");
+      hint.id = "timeline-select-hint";
+      hint.className = "chart-select-hint";
+      wrap.insertAdjacentElement("afterend", hint);
+    }
+    hint.textContent = "Select a dot to see that date. Select a bar with several dates to choose one from a list.";
+    hint.hidden = !firstMark;
+    wireDateChart(svgEl, timelineBins);
+    if (!PAIRINGS) ensurePairingsLoaded().then(() => {
+      refreshChartDateLabels();
+      document.querySelectorAll("#timeline-svg .timeline-bar").forEach(bar => {
+        const current = document.getElementById("timeline-svg");
+        if (current === svgEl && (timelineBins[bar.dataset.bin] || []).length === 1) {
+          const label = chartDateLabel(dateByLab.get(timelineBins[bar.dataset.bin][0]));
+          bar.dataset.title = label;
+          bar.setAttribute("aria-label", label);
+          const title = bar.querySelector("title");
+          if (title) title.textContent = label;
+        }
+      });
+    }).catch(() => {});
     svgEl.addEventListener("pointerdown", ev => {
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
       startTimelineDrag(ev, padL, plotW, W, yrOf);
@@ -724,6 +883,33 @@
     return String(t || "").toLowerCase().replace(/[\s\-–—−_]/g, "");
   }
 
+  let searchCacheKey = null;
+  let searchCache = { claims: [], labs: new Set(), sites: new Set() };
+  function searchMatches(text, q) {
+    const s = String(text || "").toLowerCase();
+    return s.includes(q) || !!(normSearch(q) && normSearch(s).includes(normSearch(q)));
+  }
+  function getSearchMatches(q) {
+    const key = q + "|" + (PAIRINGS ? "1" : "0");
+    if (searchCacheKey === key) return searchCache;
+    const idLike = /^[a-z0-9]+-c\d+$/i.test(q);
+    const claims = CLAIMS.filter(c => idLike
+      ? normSearch(c.claim_id) === normSearch(q)
+      : searchMatches((c.claim_id || "") + " | " + (c.claim_text || ""), q.replace(/\s*\|.*$/, "") || q));
+    const labs = new Set();
+    if (PAIRINGS) {
+      if (!pairingsByClaim) indexPairings();
+      for (const c of claims) for (const p of pairingsByClaim.get(c.claim_id) || []) labs.add(p.lab_code);
+    }
+    const sites = new Set(SITES.filter(s => searchMatches([s.site_id, s.other_names, s.her_number].join(" "), q)).map(s => s.site_id));
+    searchCacheKey = key;
+    searchCache = { claims, labs, sites };
+    return searchCache;
+  }
+  function relatedSites(s) {
+    return String(s.related_site_ids || "").split(";").map(x => siteById.get(x.trim())).filter(Boolean);
+  }
+
   function getDatesIgnoringWindow() {
     const q = state.search.trim().toLowerCase();
     return DATES.filter(d => {
@@ -743,8 +929,11 @@
       if (state.check && !hasLabel(d.independent_checks || d.check_statuses, state.check)) return false;
       if (state.model && !hasLabel(d.model_labels, state.model)) return false;
       if (q) {
-        const hay = ((d.lab_code || "") + " " + (d.site_name || "") + " " + (d.county || "") + " " + (d.material || "") + " " + (d.species || "") + " " + (d.context_description || "") + " " + (d.first_source_citation || "")).toLowerCase();
-        if (!hay.includes(q) && !(normSearch(q) && normSearch(hay).includes(normSearch(q)))) return false;
+        const hay = ((d.lab_code || "") + " " + (d.site_name || "") + " " + (d.county || "") + " " + (d.material || "") + " " + (d.species || "") + " " + (d.context_description || "") + " " + (d.first_source_citation || "") + " " + (d.sample_relation || "") + " " + relShort(d)).toLowerCase();
+        const sm = getSearchMatches(q);
+        const exactClaim = /^[a-z0-9]+-c\d+$/i.test(q) && sm.claims.length > 0;
+        if (exactClaim) return sm.labs.has(d.lab_code);
+        if (!hay.includes(q) && !(normSearch(q) && normSearch(hay).includes(normSearch(q))) && !sm.labs.has(d.lab_code) && !sm.sites.has(d.site_id)) return false;
       }
       return true;
     });
@@ -775,10 +964,66 @@
       resetBtn.hidden = activeCount === 0 && !state.search && state.winStart === null;
     }
 
+    if (state.search.trim() && !PAIRINGS) {
+      ensurePairingsLoaded().then(() => {
+        if (state.search.trim()) { renderMapMarkers(); renderTimeline(); renderDatesTable(); renderClaimSearch(); }
+      }).catch(() => {});
+    }
     renderMapMarkers();
     renderTimeline();
     renderDatesTable();
+    renderClaimSearch();
     if (syncHash) updateUrlHash();
+  }
+
+  function renderClaimSearch() {
+    const host = document.getElementById("claim-search-results");
+    if (!host) return;
+    const q = state.search.trim().toLowerCase();
+    if (!q) { host.hidden = true; host.innerHTML = ""; return; }
+    const claims = getSearchMatches(q).claims;
+    if (!claims.length) { host.hidden = true; host.innerHTML = ""; return; }
+    const shown = claims.slice(0, 8);
+    host.innerHTML = "<details" + (claims.length <= 8 || /^[a-z0-9]+-c\d+$/i.test(q) ? " open" : "") + "><summary>" + claims.length +
+      (claims.length === 1 ? " matching claim" : " matching claims") + "</summary><ul>" +
+      shown.map(c => '<li><span class="mono">' + esc(c.claim_id) + "</span>: " + esc(c.claim_text) + ' <a href="#site/' + encodeURIComponent(c.site_id) + '">' + esc(c.site_name) + "</a></li>").join("") +
+      "</ul>" + (claims.length > shown.length ? '<p class="cell-sub">Showing the first ' + shown.length + ". Add more words or enter a claim code to narrow the search.</p>" : "") + "</details>";
+    host.hidden = false;
+  }
+
+
+  // ==================== SAMPLE RELATION (later / older material, withdrawn) ====================
+  const REL_LATER = "Later material that got into an older feature (doesn't date the feature)";
+  const REL_OLDER = "Older material found in a later feature";
+  const REL_ACTIVITY = "Genuine later activity";
+  const REL_WITHDRAWN = "Withdrawn measurement";
+  function shortCtx(c) {
+    c = String(c || "").replace(/\s+/g, " ").trim();
+    if (c.length <= 110) return c;
+    const cut = c.slice(0, 110);
+    const sp = cut.lastIndexOf(" ");
+    return cut.slice(0, sp > 60 ? sp : 110) + "…";
+  }
+  function relShort(d) {
+    if (window.WessexSiteSummary && window.WessexSiteSummary.relationLabel) return window.WessexSiteSummary.relationLabel(d);
+    const r = d.sample_relation || "";
+    if (r === REL_LATER) return "Later material that got into this older feature, so it doesn't date the feature";
+    if (r === REL_OLDER) return "Older material found in this later feature, so it doesn't date the feature";
+    if (r === REL_ACTIVITY) return "Genuine later activity";
+    if (r === REL_WITHDRAWN) return "Withdrawn measurement, not used";
+    return "";
+  }
+  function relNote(d) {
+    const t = relShort(d);
+    if (!t) return "";
+    return '<span class="relation-note relation-' + (d.sample_relation === REL_LATER ? "later" : d.sample_relation === REL_OLDER ? "older" : d.sample_relation === REL_WITHDRAWN ? "withdrawn" : "activity") + '">' + esc(t) + "</span>";
+  }
+  function relAside(d) { return d.sample_relation === REL_LATER || d.sample_relation === REL_WITHDRAWN; }
+  function contextWithRelation(d) {
+    const ctx = d.context_description || "";
+    const t = relShort(d);
+    if (!t) return ctx;
+    return (ctx ? ctx.replace(/\s*$/, "") + " — " : "") + t;
   }
 
   function renderDatesTable() {
@@ -810,9 +1055,9 @@
       const vHtml = vs.length
         ? '<div class="badge-stack">' + vs.map(verdictBadge).join("") + "</div>"
         : '<span class="badge badge-stone">Not yet assessed</span>';
-      return '<tr data-lab="' + esc(d.lab_code) + '" tabindex="0">' +
+      return '<tr data-lab="' + esc(d.lab_code) + '" id="date-' + esc(d.lab_code) + '" tabindex="0">' +
         '<td><span class="lab-link">' + esc(d.lab_code) + '</span><span class="cell-sub">' + esc(d.dating_method) + "</span></td>" +
-        '<td><strong>' + esc(d.site_name) + '</strong><span class="cell-sub">' + esc(d.county || "") + "</span></td>" +
+        '<td><strong>' + esc(d.site_name) + '</strong><span class="cell-sub">' + esc(d.county || "") + "</span>" + (d.context_description || d.sample_relation ? '<span class="cell-sub date-context">' + esc(shortCtx(d.context_description)) + (d.sample_relation ? (d.context_description ? " — " : "") : "") + "</span>" + relNote(d) : "") + "</td>" +
         "<td>" + ageDisp + "</td>" +
         "<td>" + esc(d.material_group || d.material || "Not reported") + (d.species ? '<span class="cell-sub"><em>' + esc(d.species) + "</em></span>" : "") + "</td>" +
         "<td>" + certaintyBadge(d.measurement_certainty) + "</td>" +
@@ -836,9 +1081,369 @@
   }
 
   // ==================== DATE CATALOGUE ENTRY DRAWER ====================
-  function openDateDrawer(labCode) {
+  // ==================== SELECTING DATES FROM CHARTS ====================
+  let drawerReturn = null;
+  let drawerHistorySeq = 0;
+  let suppressHashChange = 0;
+  let drawerBackPending = null;
+  let chartClassCache = null;
+
+  function chartDateLabel(d) {
+    let bucket = "";
+    if (PAIRINGS) {
+      if (!chartClassCache) chartClassCache = new Map();
+      if (!chartClassCache.has(d.lab_code)) {
+        chartClassCache.set(d.lab_code, window.WessexSiteSummary.classifyDate(d,
+          { pairingsByLab: { [d.lab_code]: pairingsByLab.get(d.lab_code) || [] } }, window.WessexClaimRoles, null));
+      }
+      bucket = chartClassCache.get(d.lab_code);
+    }
+    const status = {
+      "Sound": "sound", "Usable with a caveat": "usable with care",
+      "Not reliable for this claim": "not reliable", "Cannot tell": "cannot tell",
+      "Not assessed": "not assessed"
+    }[bucket];
+    let label = d.lab_code;
+    if (d.median_year !== "" && d.median_year !== undefined && d.median_year !== null && Number.isFinite(Number(d.median_year)))
+      label += ", about " + fmtYear(Number(d.median_year));
+    if (status) label += ", " + status;
+    return label;
+  }
+
+  function saveDrawerOrigin() {
+    const active = document.activeElement;
+    return {
+      id: ++drawerHistorySeq,
+      hash: location.hash,
+      x: window.scrollX, y: window.scrollY,
+      view: state.view, site: state.activeSiteId,
+      focus: active,
+      chart: active && active.closest ? chartKind(active.closest("svg")) : "",
+      lab: active && active.dataset ? active.dataset.lab || "" : "",
+      bin: active && active.dataset ? active.dataset.bin || "" : "",
+      boxes: Array.from(document.querySelectorAll(".site-chart-box")).map(el => [el, el.scrollLeft]),
+      dateHash: "", dateLab: ""
+    };
+  }
+
+  function chartKind(svg) {
+    if (!svg) return "";
+    if (svg.classList.contains("summary-chart")) return "summary";
+    if (svg.id === "timeline-svg") return "timeline";
+    if (svg.classList.contains("site-date-chart")) return "site";
+    return "";
+  }
+  function chartSvgByKind(kind) {
+    if (kind === "summary") return document.querySelector("svg.summary-chart");
+    if (kind === "timeline") return document.getElementById("timeline-svg");
+    if (kind === "site") return document.querySelector("svg.site-date-chart");
+    return null;
+  }
+  function restoreDrawerOrigin(ctx) {
+    const restore = () => {
+      let el = ctx.focus;
+      if (!el || !el.isConnected || el === document.body || el.closest("#chart-date-chooser")) {
+        const svg = chartSvgByKind(ctx.chart);
+        el = null;
+        if (svg) {
+          if (ctx.lab) el = Array.from(svg.querySelectorAll("[data-chart-date]")).find(x => x.dataset.lab === ctx.lab);
+          else if (ctx.bin !== "") el = Array.from(svg.querySelectorAll(".timeline-bar")).find(x => x.dataset.bin === ctx.bin);
+        }
+      }
+      if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
+      for (const [box, left] of ctx.boxes) if (box.isConnected) box.scrollLeft = left;
+      window.scrollTo({ left: ctx.x, top: ctx.y, behavior: "instant" });
+    };
+    restore();
+    requestAnimationFrame(() => {
+      if (document.getElementById("date-drawer").hidden && state.view === ctx.view && state.activeSiteId === ctx.site) restore();
+    });
+  }
+
+  function hideDateDrawer() {
+    document.getElementById("date-drawer").hidden = true;
+    document.getElementById("date-drawer-backdrop").hidden = true;
+  }
+
+  // Keep completed contexts so Forward can reopen the same date.
+  const drawerContexts = new Map();
+  let lastClosedDrawer = null;
+
+  window.addEventListener("popstate", () => {
+    const hs = window.history.state || {};
+    if (hs.wessexDateDrawer && drawerContexts.has(hs.wessexDateDrawer)) {
+      const ctx = drawerContexts.get(hs.wessexDateDrawer);
+      suppressHashChange = Date.now();
+      closeChartChooser();
+      if (!drawerReturn || drawerReturn.id !== ctx.id || document.getElementById("date-drawer").hidden) {
+        drawerReturn = null;
+        openDateDrawer(ctx.dateLab, { restore: ctx });
+      }
+      return;
+    }
+    if (drawerBackPending) {
+      const ctx = drawerBackPending;
+      drawerBackPending = null;
+      if ((location.hash || "") === ctx.hash) {
+        suppressHashChange = Date.now();
+        restoreDrawerOrigin(ctx);
+        return;
+      }
+    }
+    if (drawerReturn) {
+      const ctx = drawerReturn;
+      if ((location.hash || "") === ctx.hash) {
+        suppressHashChange = Date.now();
+        drawerReturn = null;
+        lastClosedDrawer = ctx;
+        hideDateDrawer();
+        restoreDrawerOrigin(ctx);
+        return;
+      }
+      drawerReturn = null;
+      hideDateDrawer();
+    }
+  });
+
+  function closeChartChooser(restoreFocus) {
+    const box = document.getElementById("chart-date-chooser");
+    if (!box) return;
+    const origin = box._origin;
+    box.remove();
+    if (restoreFocus && origin && origin.isConnected) origin.focus({ preventScroll: true });
+  }
+
+  function showChartChooser(labs, origin, title, context) {
+    closeChartChooser();
+    const box = document.createElement("div");
+    box.id = "chart-date-chooser";
+    box.className = "chart-date-chooser";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", title || "Choose a date");
+    box._origin = origin;
+    box.innerHTML = '<div class="chart-chooser-head"><strong>' + esc(title || "Choose a date") + '</strong>' +
+      '<button type="button" class="btn-subtle" data-chooser-close aria-label="Close list">&times;</button></div>' +
+      '<div class="chart-chooser-list">' + labs.map(lab => {
+        const d = dateByLab.get(lab);
+        return '<button type="button" data-choose-lab="' + esc(lab) + '">' + esc(chartDateLabel(d)) +
+          (d && context !== d.site_id ? '<span>' + esc(d.site_name) + '</span>' : '') + '</button>';
+      }).join("") + '</div>';
+    document.body.appendChild(box);
+    box.querySelector("[data-chooser-close]").addEventListener("click", () => closeChartChooser(true));
+    box.querySelectorAll("[data-choose-lab]").forEach(b => b.addEventListener("click", () => {
+      closeChartChooser();
+      if (origin && origin.isConnected) origin.focus({ preventScroll: true });
+      openDateDrawer(b.dataset.chooseLab);
+    }));
+    box.querySelector("[data-choose-lab]")?.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", e => {
+    const box = document.getElementById("chart-date-chooser");
+    if (box && !box.contains(e.target)) closeChartChooser();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && document.getElementById("chart-date-chooser")) {
+      e.stopImmediatePropagation();
+      closeChartChooser(true);
+    }
+  }, true);
+
+  function markChartDate(el, lab) {
+    const d = dateByLab.get(lab);
+    if (!d) return;
+    el.dataset.lab = lab;
+    el.setAttribute("data-chart-date", "");
+    el.setAttribute("role", "button");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("aria-haspopup", "dialog");
+    el.setAttribute("aria-label", chartDateLabel(d));
+    el.classList.add("chart-date");
+  }
+
+  function refreshChartDateLabels() {
+    document.querySelectorAll("[data-chart-date]").forEach(el => {
+      const d = dateByLab.get(el.dataset.lab);
+      if (d) el.setAttribute("aria-label", chartDateLabel(d));
+    });
+  }
+
+  function wireDateChart(svg, timelineBins) {
+    if (!svg) return;
+    const kind = chartKind(svg);
+    const marks = () => Array.from(svg.querySelectorAll("[data-chart-date]"));
+
+    function centre(el) {
+      const c = el.matches("circle") ? el : el.querySelector("circle");
+      const m = svg.getScreenCTM();
+      const x = Number(c.getAttribute("cx")), y = Number(c.getAttribute("cy"));
+      if (m) return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
+      const r = c.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+
+    function hit(e) {
+      const x = e.clientX, y = e.clientY;
+      let ranked = [];
+      if (kind === "site") {
+        // Each row is one date. Choose the nearest row so labels, bars and dots all work.
+        const rows = marks();
+        for (const el of rows) {
+          const p = centre(el), c = el.querySelector("circle").getBoundingClientRect();
+          const dy = Math.abs(y - p.y);
+          if (dy <= Math.max(12, c.height / 2)) {
+            ranked.push({ el, dist: dy });
+          }
+        }
+        ranked.sort((a, b) => a.dist - b.dist);
+        if (!ranked.length) return null;
+        return { marks: [ranked[0].el] };
+      }
+
+      for (const el of marks()) {
+        const p = centre(el);
+        const dist = Math.hypot(x - p.x, y - p.y);
+        if (dist <= 12) ranked.push({ el, dist });
+      }
+      ranked.sort((a, b) => a.dist - b.dist);
+      if (kind === "timeline") {
+        const bar = timelineBarAt(e);
+        if (ranked.length && (ranked[0].dist <= 8 || !bar)) return overlapping(ranked);
+        if (bar) return { bar, labs: timelineBins[bar.dataset.bin] || [] };
+        return null;
+      }
+      return ranked.length ? overlapping(ranked) : null;
+    }
+
+    function overlapping(ranked) {
+      const first = ranked[0], p = centre(first.el);
+      // Offer a choice when neighbouring dots are too close to distinguish.
+      const margin = lastPointerType === "touch" || lastPointerType === "pen" ? 4 : 2.5;
+      const same = ranked.filter(r => {
+        const q = centre(r.el);
+        return r.dist - first.dist <= margin && Math.hypot(q.x - p.x, q.y - p.y) <= margin * 2;
+      });
+      return { marks: same.map(r => r.el) };
+    }
+
+    function timelineBarAt(e) {
+      const bars = Array.from(svg.querySelectorAll(".timeline-bar"));
+      const direct = e.target && e.target.closest ? e.target.closest(".timeline-bar") : null;
+      if (direct) {
+        const same = bars.filter(b => b.dataset.bin === direct.dataset.bin);
+        return same[0] || direct;
+      }
+      let best = null, bestDist = Infinity;
+      const seen = new Set();
+      for (const b of bars) {
+        if (seen.has(b.dataset.bin)) continue;
+        seen.add(b.dataset.bin);
+        const stack = bars.filter(x => x.dataset.bin === b.dataset.bin).map(x => x.getBoundingClientRect());
+        const left = Math.min(...stack.map(r => r.left)), right = Math.max(...stack.map(r => r.right));
+        const top = Math.min(...stack.map(r => r.top)), bottom = Math.max(...stack.map(r => r.bottom));
+        const dx = Math.max(left - e.clientX, 0, e.clientX - right);
+        const dy = Math.max(top - e.clientY, 0, e.clientY - bottom);
+        const dist = Math.hypot(dx, dy);
+        // Extend short bars slightly, and give neighbouring narrow bars a shared target.
+        if (dist <= 3 || (dy <= 12 && dx === 0) || (e.pointerType === "touch" && dist <= 12)) {
+          const score = Math.abs((left + right) / 2 - e.clientX) + dy * 0.1;
+          if (score < bestDist) { bestDist = score; best = b; }
+        }
+      }
+      return best;
+    }
+
+    let highlighted = [];
+    function clearHighlight() {
+      highlighted.forEach(el => el.classList.remove("chart-hover"));
+      highlighted = [];
+      svg.style.cursor = "";
+    }
+    function highlight(h) {
+      clearHighlight();
+      if (!h) return;
+      highlighted = h.bar ? Array.from(svg.querySelectorAll(".timeline-bar")).filter(b => b.dataset.bin === h.bar.dataset.bin) : [h.marks[0]];
+      highlighted.forEach(el => el.classList.add("chart-hover"));
+      svg.style.cursor = "pointer";
+    }
+
+    function activate(h) {
+      if (!h) return;
+      closeChartChooser();
+      if (h.bar) {
+        if (h.labs.length === 1) openDateDrawer(h.labs[0]);
+        else if (h.labs.length > 1) showChartChooser(h.labs, h.bar, h.bar.dataset.title || "Choose a date", null);
+        return;
+      }
+      if (h.marks.length === 1) openDateDrawer(h.marks[0].dataset.lab);
+      else if (h.marks.length > 1) showChartChooser(h.marks.map(m => m.dataset.lab), h.marks[0], "Choose a date", kind === "timeline" ? null : state.activeSiteId);
+    }
+
+    let dragged = false, downX = 0, downY = 0, lastPointerType = "";
+    svg.addEventListener("pointerdown", e => { lastPointerType = e.pointerType; dragged = false; downX = e.clientX; downY = e.clientY; });
+    svg.addEventListener("pointermove", e => {
+      if (kind === "timeline" && timelineDrag.active && timelineDrag.moved) dragged = true;
+      if (e.pointerType !== "touch" && !dragged) highlight(hit(e));
+    });
+    svg.addEventListener("pointerleave", clearHighlight);
+    svg.addEventListener("click", e => {
+      const h = hit(e);
+      clearHighlight();
+      if (kind === "timeline" && (dragged || timelineDrag.moved || Math.abs(e.clientX - downX) > 8)) {
+        dragged = false;
+        return;
+      }
+      if (h) {
+        // Return keyboard focus to the selected mark rather than the chart container.
+        const target = h.bar || h.marks[0];
+        if (document.activeElement !== target) target.focus({ preventScroll: true });
+        activate(h);
+      }
+    });
+    svg.addEventListener("keydown", e => {
+      const t = e.target;
+      if (!t || !t.matches || !t.matches("[data-chart-date], .timeline-bar")) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (t.classList.contains("timeline-bar")) activate({ bar: t, labs: timelineBins[t.dataset.bin] || [] });
+        else activate({ marks: [t] });
+        return;
+      }
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+        const list = Array.from(svg.querySelectorAll("[data-chart-date], .timeline-bar[tabindex]"));
+        let i = list.indexOf(t);
+        if (i < 0) return;
+        if (e.key === "Home") i = 0;
+        else if (e.key === "End") i = list.length - 1;
+        else i = Math.max(0, Math.min(list.length - 1, i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1)));
+        e.preventDefault();
+        e.stopPropagation();
+        if (kind === "timeline") {
+          list.forEach(el => el.setAttribute("tabindex", el === list[i] ? "0" : "-1"));
+        }
+        list[i].focus();
+      }
+    });
+    if (kind === "timeline") {
+      svg.addEventListener("focusin", e => {
+        const t = e.target;
+        if (t.matches && t.matches("[data-chart-date], .timeline-bar")) {
+          svg.querySelectorAll("[data-chart-date], .timeline-bar").forEach(el => el.setAttribute("tabindex", el === t ? "0" : "-1"));
+        }
+      });
+    }
+  }
+
+  function openDateDrawer(labCode, options) {
     const d = dateByLab.get(labCode);
     if (!d) return;
+    options = options || {};
+    let origin = null;
+    if (options.restore) origin = options.restore;
+    else if (!options.deepLink) {
+      if (drawerReturn && !document.getElementById("date-drawer").hidden) origin = drawerReturn;
+      else origin = saveDrawerOrigin();
+    }
     const drawer = document.getElementById("date-drawer");
     const backdrop = document.getElementById("date-drawer-backdrop");
     document.getElementById("drawer-kicker").innerHTML =
@@ -846,7 +1451,7 @@
       esc(d.county || "") + " &middot; " + esc(d.dating_method);
     document.getElementById("drawer-title").textContent = d.lab_code;
     document.getElementById("drawer-site-jump")?.addEventListener("click", () => {
-      closeDateDrawer();
+      closeDateDrawer(true);
       openSitePage(d.site_id);
     });
 
@@ -895,7 +1500,7 @@
         '<div class="spec-item"><dt>Material &amp; species</dt><dd>' + esc(d.material || "Not reported") + (d.species ? " &middot; <em>" + esc(d.species) + "</em>" : "") + "</dd></div>" +
         '<div class="spec-item"><dt>Isotopes (<span style="text-transform:none">δ¹³C / δ¹⁵N / C:N</span>)</dt><dd class="mono">' + esc(iso) + "</dd></div>" +
         (d.sample_fraction || d.pretreatment ? '<div class="spec-item full-width"><dt>Sample fraction &amp; pretreatment</dt><dd>' + linkCitations([d.sample_fraction, d.pretreatment].filter(Boolean).join("; ")) + "</dd></div>" : "") +
-        '<div class="spec-item full-width"><dt>Archaeological context</dt><dd>' + linkCitations(d.context_description || "Not reported") + (d.context_id ? ' <span class="mono">(' + esc(d.context_id) + ")</span>" : "") + "</dd></div>" +
+        '<div class="spec-item full-width"><dt>Archaeological context</dt><dd>' + linkCitations(d.context_description || "Not reported") + (d.context_id ? ' <span class="mono">(' + esc(d.context_id) + ")</span>" : "") + (d.sample_relation ? "<br>" + relNote(d) + (d.sample_relation_source ? '<span class="cell-sub">Basis: ' + esc(d.sample_relation_source) + "</span>" : "") : "") + "</dd></div>" +
         '<div class="spec-item full-width"><dt>Primary published source</dt><dd>' + srcHtml + "</dd></div>" +
       "</dl>" +
       callouts +
@@ -908,7 +1513,22 @@
     drawer.hidden = false;
     body.scrollTop = 0;
     document.getElementById("btn-close-drawer").focus({ preventScroll: true });
-    window.history.replaceState(null, "", "#date/" + encodeURIComponent(d.lab_code));
+    const dateHash = "#date/" + encodeURIComponent(d.lab_code);
+    if (origin) {
+      origin.dateHash = dateHash;
+      origin.dateLab = d.lab_code;
+      drawerContexts.set(origin.id, origin);
+      const existing = drawerReturn === origin || !!options.restore;
+      drawerReturn = origin;
+      const hs = { wessexDateDrawer: origin.id };
+      if (existing) {
+        if (!(window.history.state && window.history.state.wessexDateDrawer === origin.id) || location.hash !== dateHash)
+          window.history.replaceState(hs, "", dateHash);
+      } else window.history.pushState(hs, "", dateHash);
+    } else {
+      drawerReturn = null;
+      window.history.replaceState(null, "", dateHash);
+    }
 
     ensurePairingsLoaded().then(() => {
       const host = document.getElementById("drawer-pairings-host");
@@ -936,9 +1556,18 @@
     });
   }
 
-  function closeDateDrawer() {
-    document.getElementById("date-drawer").hidden = true;
-    document.getElementById("date-drawer-backdrop").hidden = true;
+  function closeDateDrawer(navigating) {
+    hideDateDrawer();
+    const ctx = drawerReturn;
+    drawerReturn = null;
+    if (ctx && navigating !== true) {
+      restoreDrawerOrigin(ctx);
+      if (window.history.state && window.history.state.wessexDateDrawer === ctx.id) {
+        drawerBackPending = ctx;
+        window.history.back();
+      } else updateUrlHash();
+      return;
+    }
     updateUrlHash();
   }
 
@@ -953,7 +1582,8 @@
       if (mapFilter === "mapped" && !s.lat) return false;
       if (mapFilter === "unmapped" && s.lat) return false;
       if (q) {
-        const hay = ((s.site_name || "") + " " + (s.county || "") + " " + (s.site_type || "") + " " + (s.os_grid_ref || "")).toLowerCase();
+        const hay = ((s.site_name || "") + " " + (s.county || "") + " " + (s.site_type || "") + " " + (s.os_grid_ref || "") + " " + (s.other_names || "") + " " + (s.site_id || "") + " " + (s.her_number || "") + " " +
+        CLAIMS.filter(c => c.site_id === s.site_id).map(c => c.claim_id + " | " + c.claim_text).join(" ")).toLowerCase();
         if (!hay.includes(q) && !(normSearch(q) && normSearch(hay).includes(normSearch(q)))) return false;
       }
       return true;
@@ -981,22 +1611,81 @@
     });
   }
 
-  function renderSiteChartSvg(siteDates) {
+  let siteChartShowAll = false;
+
+  function siteDateRow(d) {
+    const vs = (d.verdicts || "").split("; ").filter(Boolean);
+    return '<tr data-lab="' + esc(d.lab_code) + '" id="date-' + esc(d.lab_code) + '" tabindex="0">' +
+      '<td><span class="lab-link">' + esc(d.lab_code) + '</span><span class="cell-sub">' + esc(d.dating_method) + "</span></td>" +
+      '<td><span class="mono">' + esc(d.uncal_age_bp || "") + (d.uncal_error ? " &plusmn; " + esc(d.uncal_error) + " BP" : "") + '</span><span class="cell-sub">' + esc(d.cal_95_range || d.published_cal_range || "") + "</span></td>" +
+      "<td>" + esc(d.material_group || d.material || "Not reported") + "</td>" +
+      '<td class="date-context">' + esc(d.context_description || "") + (d.sample_relation ? (d.context_description ? "<br>" : "") + relNote(d) : "") + "</td>" +
+      "<td>" + certaintyBadge(d.measurement_certainty) + "</td>" +
+      "<td>" + (vs.length ? '<div class="badge-stack">' + vs.map(verdictBadge).join("") + "</div>" : '<span class="badge badge-stone">Not yet assessed</span>') + "</td>" +
+    "</tr>";
+  }
+  function siteDatesGroup(title, id, list, open, emptyText) {
+    return '<details class="site-fold" id="' + id + '"' + (open ? " open" : "") + '><summary>' + title + ' (' + list.length + ')</summary>' +
+      '<div class="table-wrap"><table class="catalogue-table"><thead><tr><th>Lab code</th><th>Measurement &amp; calibrated range</th><th>Material</th><th>Context</th><th>1. Measurement record</th><th>2. Claim assessments</th></tr></thead><tbody>' +
+      (list.length ? list.map(siteDateRow).join("") : '<tr><td colspan="6" style="padding:18px;color:#5d635e;">' + emptyText + "</td></tr>") +
+      "</tbody></table></div></details>";
+  }
+  function siteDatesTableHtml(siteDates) {
+    const later = siteDates.filter(d => d.sample_relation === REL_LATER);
+    const withdrawn = siteDates.filter(d => d.sample_relation === REL_WITHDRAWN);
+    const rest = siteDates.filter(d => d.sample_relation !== REL_LATER && d.sample_relation !== REL_WITHDRAWN);
+    let html = siteDatesGroup(later.length || withdrawn.length ? "Dates from the monument and its later activity" : "All dates", "site-dates-section", rest, false, "No scientific dates recorded for this site.");
+    if (later.length) html += siteDatesGroup("Later material found in older features", "site-dates-later", later, false, "");
+    if (withdrawn.length) html += siteDatesGroup("Withdrawn measurements", "site-dates-withdrawn", withdrawn, false, "");
+    return html;
+  }
+  function wireSiteChartRows() {
+    document.querySelectorAll("#site-detail-body .site-chart-row").forEach(g => markChartDate(g, g.dataset.lab));
+    document.querySelectorAll("#site-detail-body svg.site-date-chart").forEach(svg => wireDateChart(svg));
+  }
+  function wireSummaryDates() {
+    const svg = document.querySelector("#site-summary svg.summary-chart");
+    if (!svg) return;
+    svg.querySelectorAll("circle[data-lab]").forEach(el => markChartDate(el, el.dataset.lab));
+    wireDateChart(svg);
+  }
+
+  function renderSiteChartSvg(siteDates, showAll) {
     const dated = siteDates
       .filter(d => d.median_year !== "" && d.median_year !== undefined)
       .sort((a, b) => Number(a.median_year) - Number(b.median_year));
     if (!dated.length) return '<p class="cell-sub">No finite calibrated dates to chart for this site.</p>';
 
-    const shown = dated.slice(0, 60);
-    const minY = Math.min(...shown.map(d => Number(d.start_year || d.median_year))) - 100;
-    const maxY = Math.max(...shown.map(d => Number(d.end_year || d.median_year))) + 100;
+    // Default range: the main dates (not later material in older features, not withdrawn),
+    // trimmed to the middle of their midpoints when a few lie far away. Outliers on request.
+    const main = dated.filter(d => !relAside(d));
+    const basis = main.length ? main : dated;
+    let minY, maxY;
+    if (showAll) {
+      minY = Math.min(...dated.map(d => Number(d.start_year || d.median_year)));
+      maxY = Math.max(...dated.map(d => Number(d.end_year || d.median_year)));
+    } else {
+      const ms = basis.map(d => Number(d.median_year));
+      const lo = ms[Math.floor((ms.length - 1) * 0.05)], hi = ms[Math.ceil((ms.length - 1) * 0.95)];
+      // keep dates near the middle of the main dates, so a few very early or very late ones do not stretch the axis
+      const sortedM = ms.slice().sort((x, y) => x - y);
+      const mid = sortedM[Math.floor(sortedM.length / 2)];
+      let inr = basis.filter(d => Math.abs(Number(d.median_year) - mid) <= 2000);
+      if (inr.length < basis.length / 2) inr = basis.filter(d => Number(d.median_year) >= lo && Number(d.median_year) <= hi);
+      minY = Math.min(...inr.map(d => Number(d.start_year || d.median_year)));
+      maxY = Math.max(...inr.map(d => Number(d.end_year || d.median_year)));
+    }
+    minY -= 100; maxY += 100;
+    const outside = dated.filter(d => Number(d.median_year) < minY || Number(d.median_year) > maxY);
+    const shown = showAll ? dated : dated.filter(d => !(Number(d.median_year) < minY || Number(d.median_year) > maxY));
     const rowH = 18;
     const W = 960, padL = 135, padR = 24, padT = 22, padB = 28;
     const H = padT + shown.length * rowH + padB;
     const plotW = W - padL - padR;
     const xOf = yr => padL + ((yr - minY) / Math.max(1, maxY - minY)) * plotW;
+    const clip = x => Math.max(padL, Math.min(W - padR, x));
 
-    let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Calibrated date chart for this site">';
+    let svg = '<svg class="site-date-chart" viewBox="0 0 ' + W + " " + H + '" width="100%" role="group" aria-label="Calibrated date chart for this site">';
     const step = (maxY - minY) > 2500 ? 500 : (maxY - minY) > 1000 ? 200 : 100;
     for (let yr = Math.ceil(minY / step) * step; yr <= maxY; yr += step) {
       const x = xOf(yr).toFixed(1);
@@ -1006,21 +1695,142 @@
 
     shown.forEach((d, idx) => {
       const y = padT + idx * rowH + rowH / 2;
-      const x1 = xOf(Number(d.start_year || d.median_year));
-      const x2 = xOf(Number(d.end_year || d.median_year));
-      const xm = xOf(Number(d.median_year));
+      const x1 = clip(xOf(Number(d.start_year || d.median_year)));
+      const x2 = clip(xOf(Number(d.end_year || d.median_year)));
+      const xm = clip(xOf(Number(d.median_year)));
       const col = d.measurement_certainty === "Published values conflict" ? "#962626"
         : d.measurement_certainty === "Misprint resolved" ? "#7a4f12"
         : d.dating_method === "Luminescence (OSL)" ? "#964825" : "#1f5446";
-      svg += '<g class="site-chart-row" data-lab="' + esc(d.lab_code) + '" style="cursor:pointer">';
+      const hollow = relAside(d) || d.sample_relation === REL_OLDER;
+      const muted = d.sample_relation === REL_ACTIVITY;
+      svg += '<g class="site-chart-row' + (hollow ? " rel-hollow" : "") + (muted ? " rel-muted" : "") + '" data-lab="' + esc(d.lab_code) + '" style="cursor:pointer"' + (muted ? ' opacity="0.5"' : "") + '>';
       svg += '<text x="' + (padL - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" fill="#1c201e" font-size="10.5" font-family="IBM Plex Mono, monospace">' + esc(d.lab_code) + "</text>";
-      svg += '<line x1="' + x1.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + Math.max(x1 + 3, x2).toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + col + '" stroke-width="4" stroke-linecap="round" opacity="0.8"/>';
-      svg += '<circle cx="' + xm.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.2" fill="#fcfaf5" stroke="' + col + '" stroke-width="1.8"/>';
-      svg += "<title>" + esc(d.lab_code) + ": " + esc(d.cal_95_range || d.published_cal_range || "") + " (" + esc(d.material_group || "") + ")</title></g>";
+      svg += '<line x1="' + x1.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + Math.max(x1 + 3, x2).toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + col + '" stroke-width="' + (hollow ? "2" : "4") + '" stroke-linecap="round" opacity="' + (hollow ? "0.45" : "0.8") + '"' + (hollow ? ' stroke-dasharray="3,3"' : "") + '/>';
+      svg += '<circle cx="' + xm.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.2" fill="' + (hollow ? "#ffffff" : "#fcfaf5") + '" stroke="' + col + '" stroke-width="' + (hollow ? "2.2" : "1.8") + '"/>';
+      svg += "<title>" + esc(d.lab_code) + ": " + esc(d.cal_95_range || d.published_cal_range || "") + " (" + esc(d.material_group || "") + ")" + (d.sample_relation ? ". " + esc(relShort(d)) : "") + "</title></g>";
     });
     svg += "</svg>";
-    const note = dated.length > 60 ? '<p class="cell-sub">Showing earliest 60 of ' + dated.length + ' finite dates on the chart; all ' + siteDates.length + ' dates are listed in the table below.</p>' : "";
+    let note = '<p class="chart-select-hint">Select a dot to see that date.</p>';
+    if (!showAll && outside.length) note += '<p class="cell-sub">' + outside.length + (outside.length === 1 ? " date outside this range is" : " dates outside this range are") + ' not shown (' + outside.map(d => esc(d.lab_code)).join(", ") + '). <button type="button" class="btn-subtle site-chart-toggle" data-all="0">Show the full range, including outliers</button></p>';
+    else if (showAll && dated.some(d => relAside(d)) || showAll) note += '<p class="cell-sub"><button type="button" class="btn-subtle site-chart-toggle" data-all="1">Focus on the main dates</button></p>';
+    if (dated.some(d => relAside(d) || d.sample_relation === REL_OLDER)) note += '<p class="cell-sub">Dashed, hollow marks are later material found in older features, older material found in later features, or withdrawn measurements.</p>';
     return svg + note;
+  }
+
+
+  function summaryChartWantedWidth(fig) {
+    if (fig) {
+      const w = fig.getBoundingClientRect().width;
+      if (w > 0) return Math.floor(w);
+    }
+    return window.innerWidth <= 640 ? Math.max(220, window.innerWidth - 66) : 900;
+  }
+
+  function renderSiteSummary(summary) {
+    const api = window.WessexSiteSummary;
+    const chart = api.chartSvg(summary);
+    const alt = api.chartAlt(summary);
+    const range = api.chartRange(summary, false);
+    return '<section class="site-summary" id="site-summary" aria-labelledby="site-summary-heading">' +
+      '<h3 id="site-summary-heading">Summary</h3>' +
+      (summary.lines && summary.lines.length > 1 ? '<dl class="site-summary-lines">' + summary.lines.map(l => '<div class="site-summary-line"><dt>' + esc(l.label) + '</dt><dd>' + esc(l.text) + '</dd></div>').join("") + '</dl>' : '<p class="site-summary-text">' + esc(summary.text) + '</p>') +
+      (chart ? '<figure class="summary-chart-wrap"><div class="summary-chart-notices">' + api.chartOmittedHtml(summary, false) + '</div>' + chart +
+      '<p class="chart-select-hint">Select a dot to see that date.</p>' +
+      '<div class="summary-legend-slot">' + summaryLegend(summary, false) + '</div>' +
+      (range.earlier.length || range.later.length ? '<p class="summary-range-toggle"><button type="button" class="btn-subtle" id="summary-show-all" data-all="0" aria-pressed="false">Show the full range, including outliers</button></p>' : '') +
+      '<figcaption>' + esc(alt) + '</figcaption></figure>' : '') +
+      '<p class="cell-sub">This summary is generated automatically from the catalogue. The rules are on the <a href="#method">Method</a> page.</p>' +
+      '</section>';
+  }
+
+  function summaryLegend(summary, all) {
+    const pts = window.WessexSiteSummary.chartRange(summary, all).drawn;
+    const entries = [
+      ["Sound", "#2f6f4e"], ["Usable with a caveat", "#b8860b"], ["Cannot tell", "#6b7280"],
+      ["Not reliable for this claim", "#9b3a2f"], ["Not assessed", "#c4b8a5"]
+    ];
+    return '<p class="summary-legend">' + entries.filter(e => pts.some(p => p.bucket === e[0])).map(e =>
+      '<span><i style="background:' + e[1] + '"></i>' + e[0] + '</span>').join("") +
+      (pts.some(p => p.aside || p.relation === "Older material found in a later feature") ? '<span><i class="hollow"></i>Later material in an older feature, older material in a later feature, or withdrawn</span>' : '') +
+      (pts.some(p => p.relation === "Genuine later activity") ? '<span><i class="muted"></i>Genuine later activity</span>' : '') + '</p>';
+  }
+
+  let summaryChartObserver = null;
+  function wireSummaryChart(summary) {
+    if (summaryChartObserver) { summaryChartObserver.disconnect(); summaryChartObserver = null; }
+    const fig = document.querySelector("#site-summary .summary-chart-wrap");
+    if (!fig || !summary) return;
+    const api = window.WessexSiteSummary;
+    const btn = fig.querySelector("#summary-show-all");
+    let lastWidth = 0;
+    function update(force) {
+      const width = summaryChartWantedWidth(fig);
+      if (!force && Math.abs(width - lastWidth) < 1) return;
+      lastWidth = width;
+      const all = !!btn && btn.dataset.all === "1";
+      const previousSvg = fig.querySelector("svg.summary-chart");
+      const focusedLab = previousSvg.contains(document.activeElement) ? document.activeElement.dataset.lab : null;
+      previousSvg.outerHTML = api.chartSvg(summary, all, width);
+      wireSummaryDates();
+      if (focusedLab) {
+        const focused = Array.from(fig.querySelectorAll("[data-chart-date]")).find(el => el.dataset.lab === focusedLab);
+        if (focused) focused.focus({ preventScroll: true });
+      }
+      fig.querySelector(".summary-chart-notices").innerHTML = api.chartOmittedHtml(summary, all);
+      fig.querySelector(".summary-legend-slot").innerHTML = summaryLegend(summary, all);
+      fig.querySelector("figcaption").textContent = api.chartAlt(summary, all);
+    }
+    if (btn) btn.addEventListener("click", () => {
+      const all = btn.dataset.all !== "1";
+      btn.dataset.all = all ? "1" : "0";
+      btn.setAttribute("aria-pressed", all ? "true" : "false");
+      btn.textContent = all ? "Focus on the main dates" : "Show the full range, including outliers";
+      update(true);
+    });
+    update(true);
+    if (window.ResizeObserver) {
+      summaryChartObserver = new ResizeObserver(() => {
+        if (!fig.isConnected) {
+          if (summaryChartObserver) summaryChartObserver.disconnect();
+          return;
+        }
+        update(false);
+      });
+      summaryChartObserver.observe(fig);
+    }
+  }
+
+  window.addEventListener("beforeprint", () => {
+    document.querySelectorAll("#site-detail-body details.site-fold").forEach(d => { d.dataset.wasOpen = d.open ? "1" : "0"; d.open = true; });
+  });
+  window.addEventListener("afterprint", () => {
+    document.querySelectorAll("#site-detail-body details.site-fold").forEach(d => { d.open = d.dataset.wasOpen === "1"; });
+  });
+
+  function wireSiteFolds() {
+    const btn = document.getElementById("site-open-all");
+    if (!btn) return;
+    const folds = () => Array.from(document.querySelectorAll("#site-detail-body details.site-fold"));
+    const sync = () => {
+      const allOpen = folds().length && folds().every(d => d.open);
+      btn.textContent = allOpen ? "Close all sections" : "Open all sections";
+    };
+    if (btn.dataset.wired === "1") { sync(); return; }
+    btn.dataset.wired = "1";
+    btn.addEventListener("click", () => {
+      const open = !(folds().length && folds().every(d => d.open));
+      folds().forEach(d => { d.open = open; });
+      sync();
+    });
+    folds().forEach(d => d.addEventListener("toggle", sync));
+    sync();
+  }
+
+  function openSiteTarget(kind, id) {
+    const fold = document.getElementById(kind === "claim" ? "site-claims-fold" : "site-dates-section");
+    if (fold) fold.open = true;
+    const el = document.getElementById((kind === "claim" ? "claim-" : "date-") + id);
+    if (el) el.scrollIntoView({ block: "center" });
   }
 
   function openSitePage(siteId) {
@@ -1032,72 +1842,143 @@
     switchView("site-detail", false);
     window.history.replaceState(null, "", "#site/" + encodeURIComponent(siteId));
 
+    siteChartShowAll = false;
     const siteDates = DATES.filter(d => d.site_id === siteId).sort((a, b) => (Number(a.median_year) || 99999) - (Number(b.median_year) || 99999));
-    const siteClaims = CLAIMS.filter(c => c.site_id === siteId);
+    const siteClaims = CLAIMS.filter(c => c.site_id === siteId || ((siteId === "WFD-WILSFORD_DOWN_W31" || siteId === "WFD-FARGO_WOOD_W32") && c.site_id === "WFD-WILSFORD_DOWN_FARGO"));
 
     const gridProv = s.os_grid_ref
       ? '<span class="mono">' + esc(s.os_grid_ref) + "</span>" +
-        (s.coord_source ? '<br><span class="cell-sub">' + (s.coord_url ? '<a href="' + esc(s.coord_url) + '" target="_blank" rel="noopener">' + esc(s.coord_source) + "</a>" : esc(s.coord_source)) + "</span>" : "")
-      : "No published grid reference located (left off the map)";
+        (s.coord_source ? '<br><span class="cell-sub">' + (s.coord_url ? '<a href="' + esc(s.coord_url) + '" target="_blank" rel="noopener">' + esc(s.coord_source) + "</a>" : esc(s.coord_source)) + "</span>" : "") +
+        (s.coord_precision ? '<br><span class="cell-sub">Precision: ' + esc(s.coord_precision) + "</span>" : "")
+      : relatedSites(s).length ? "Several locations; see the separate site entries below" : "No published grid reference located (left off the map)";
 
     const host = document.getElementById("site-detail-body");
+    const summaryData = window.WessexSiteSummary && PAIRINGS ? window.WessexSiteSummary.summariseSite(s, { sites: SITES, dates: DATES, claims: CLAIMS, pairings: PAIRINGS, sources: SOURCES }) : null;
+    const summaryHtml = summaryData ? renderSiteSummary(summaryData) : '<section class="site-summary" id="site-summary"><p>Preparing the summary…</p></section>';
     host.innerHTML =
       '<div class="monograph-header">' +
         '<p class="eyebrow">' + esc(s.county || "Wessex") + (s.site_type ? " &middot; " + esc(s.site_type) : "") + "</p>" +
         "<h2>" + esc(s.site_name) + "</h2>" +
-        (s.notes ? "<p>" + linkCitations(s.notes) + "</p>" : "") +
+        summaryHtml +
+        '<div class="site-fold-bar"><button type="button" class="btn-secondary" id="site-open-all">Open all sections</button>' +
+        (s.lat && s.lon ? ' <button type="button" class="cite-link" id="site-show-map">Show this site on the map</button>' : '') +
+        '</div>' +
+        '<details class="site-fold" id="site-about"><summary>About this site entry</summary>' +
+        (s.notes ? "<p>" + linkSiteNotes(s.notes) + "</p>" : "") +
+        (relatedSites(s).length ? '<p class="related-sites"><strong>Related locations:</strong> ' + relatedSites(s).map(x => '<a href="#site/' + encodeURIComponent(x.site_id) + '">' + esc(x.site_name) + "</a>").join(" &middot; ") + "</p>" : "") +
         '<dl class="monograph-meta-grid">' +
           '<div class="meta-item"><dt>Ordnance Survey grid reference</dt><dd>' + gridProv + "</dd></div>" +
           '<div class="meta-item"><dt>Catalogue counts</dt><dd class="mono">' + siteDates.length + " dates &middot; " + siteClaims.length + " published claims</dd></div>" +
           (s.nhle_number ? '<div class="meta-item"><dt>National Heritage List</dt><dd class="mono">' + esc(s.nhle_number) + "</dd></div>" : "") +
           (s.her_number ? '<div class="meta-item"><dt>HER reference</dt><dd class="mono">' + esc(s.her_number) + "</dd></div>" : "") +
         "</dl>" +
-      "</div>" +
+      "</details>" +
+      '<details class="site-fold" id="site-chart-section"><summary>Chart of the dates (' + siteDates.length + ')</summary>' +
       '<div class="site-chart-box"><h3>Site Chronology Chart (Calibrated 95% probability ranges)</h3>' +
-        '<p class="cell-sub" style="margin-bottom:10px;">Click any bar to open the full date catalogue entry.</p>' +
-        renderSiteChartSvg(siteDates) +
-      "</div>" +
-      '<div id="site-claims-section"><h3 style="font-family:var(--font-serif);">Published Chronological Claims (' + siteClaims.length + ')</h3><p class="cell-sub">Loading claim assessments…</p></div>' +
-      '<h3 style="font-family:var(--font-serif);margin-top:24px;">All Dates at ' + esc(s.site_name) + " (" + siteDates.length + ")</h3>" +
-      '<div class="table-wrap"><table class="catalogue-table"><thead><tr><th>Lab code</th><th>Measurement &amp; calibrated range</th><th>Material</th><th>1. Measurement record</th><th>2. Claim assessments</th></tr></thead><tbody>' +
-      (siteDates.length ? siteDates.map(d => {
-        const vs = (d.verdicts || "").split("; ").filter(Boolean);
-        return '<tr data-lab="' + esc(d.lab_code) + '" tabindex="0">' +
-          '<td><span class="lab-link">' + esc(d.lab_code) + '</span><span class="cell-sub">' + esc(d.dating_method) + "</span></td>" +
-          '<td><span class="mono">' + esc(d.uncal_age_bp || "") + (d.uncal_error ? " &plusmn; " + esc(d.uncal_error) + " BP" : "") + '</span><span class="cell-sub">' + esc(d.cal_95_range || d.published_cal_range || "") + "</span></td>" +
-          "<td>" + esc(d.material_group || d.material || "Not reported") + "</td>" +
-          "<td>" + certaintyBadge(d.measurement_certainty) + "</td>" +
-          "<td>" + (vs.length ? '<div class="badge-stack">' + vs.map(verdictBadge).join("") + "</div>" : '<span class="badge badge-stone">Not yet assessed</span>') + "</td>" +
-        "</tr>";
-      }).join("") : '<tr><td colspan="5" style="padding:18px;color:#5d635e;">No scientific dates recorded for this site.</td></tr>') +
-      "</tbody></table></div>";
+        '<p class="cell-sub" style="margin-bottom:10px;">Each row shows one date and its calibrated range.</p>' +
+        renderSiteChartSvg(siteDates, siteChartShowAll) +
+      "</div></details>" +
+      '<details class="site-fold" id="site-claims-fold"><summary id="site-claims-summary">Published claims (' + siteClaims.length + ')</summary>' +
+      '<div id="site-claims-section"><p class="cell-sub">Loading claim assessments…</p></div></details>' +
+      siteDatesTableHtml(siteDates);
 
+    siteChartShowAll = false;
+    function wireChartToggle() {
+      host.querySelectorAll(".site-chart-toggle").forEach(b => b.addEventListener("click", () => {
+        siteChartShowAll = b.dataset.all !== "1";
+        const box = document.querySelector("#site-chart-section .site-chart-box");
+        const h = box.querySelector("h3").outerHTML + box.querySelector("p").outerHTML;
+        box.innerHTML = h + renderSiteChartSvg(siteDates, siteChartShowAll);
+        wireChartToggle();
+        wireSiteChartRows();
+      }));
+    }
+    wireChartToggle();
+    wireSiteChartRows();
+    wireSummaryChart(summaryData);
+
+    document.getElementById("site-show-map")?.addEventListener("click", () => {
+      state.search = ""; state.county = ""; state.period = ""; state.material = ""; state.method = "";
+      state.certainty = ""; state.verdict = ""; state.check = ""; state.model = "";
+      state.site = "";
+      if (!Number(s.date_count)) state.showUndated = true;
+      state.winStart = null; state.winEnd = null; state.timelineSpan = "all";
+      document.querySelectorAll(".preset-btn").forEach(x => x.classList.toggle("is-active", x.dataset.span === "all"));
+      syncFilterInputs(); updateTimelineLabel();
+      switchView("explore", false);
+      applyFiltersAndRender(true);
+      setTimeout(() => {
+        document.getElementById("wessex-map").closest(".map-stage")?.scrollIntoView({ block: "start" });
+        if (leafletMap && state.mapLayer !== "offline") {
+          leafletMap.invalidateSize();
+          leafletMap.setView([Number(s.lat), Number(s.lon)], 13);
+          markerLayer.eachLayer(m => {
+            if (m.siteIds && m.siteIds.includes(s.site_id)) {
+              if (m.siteIds.length > 1) m.openPopup(); else m.openTooltip();
+            }
+          });
+        }
+      }, 120);
+    });
     bindCiteLinks(host);
-    host.querySelectorAll(".site-chart-row[data-lab], tr[data-lab]").forEach(el => {
+    host.querySelectorAll("tr[data-lab]").forEach(el => {
       el.addEventListener("click", () => openDateDrawer(el.dataset.lab));
     });
+    wireSiteFolds();
 
     ensurePairingsLoaded().then(() => {
       const ch = document.getElementById("site-claims-section");
-      if (!ch) return;
-      if (!siteClaims.length) {
-        ch.innerHTML = '<h3 style="font-family:var(--font-serif);">Published Chronological Claims (0)</h3><p class="cell-sub">No published chronological claims are linked to this site yet.</p>';
-        return;
+      if (!ch || state.activeSiteId !== siteId) return;
+      const displayClaims = siteClaims.slice();
+      const currentSummary = window.WessexSiteSummary ? window.WessexSiteSummary.summariseSite(s, { sites: SITES, dates: DATES, claims: CLAIMS, pairings: PAIRINGS, sources: SOURCES }) : null;
+      const summaryEstimates = new Map((currentSummary ? currentSummary.estimates : []).map(e => [e.claim_id, e]));
+      for (const id of summaryEstimates.keys()) {
+        const c = claimById.get(id);
+        if (c && !displayClaims.includes(c)) displayClaims.push(c);
       }
-      ch.innerHTML = '<h3 style="font-family:var(--font-serif);">Published Chronological Claims (' + siteClaims.length + ")</h3>" +
-        siteClaims.map(c => {
-          const ps = pairingsByClaim.get(c.claim_id) || [];
-          const vCounts = {};
-          for (const p of ps) vCounts[p.final_verdict] = (vCounts[p.final_verdict] || 0) + 1;
-          const vPills = Object.entries(vCounts).map(([v, n]) => verdictBadge(v) + ' <span class="mono" style="margin-right:8px;">&times;' + n + "</span>").join(" ");
-          return '<div class="claim-card">' +
-            "<h4>" + linkCitations(c.claim_text) + "</h4>" +
-            '<div class="claim-meta">' + (c.claimed_range ? "Claimed range: <strong>" + esc(c.claimed_range) + "</strong> &middot; " : "") +
-              (c.source_citation ? linkCitations(c.source_citation) : "") + (c.source_page ? " (" + esc(c.source_page) + ")" : "") + "</div>" +
-            (ps.length ? '<div class="badge-stack">' + vPills + "</div>" : '<span class="badge badge-stone">No dates paired yet</span>') +
-          "</div>";
-        }).join("");
+      for (const d of siteDates) {
+        for (const p of pairingsByLab.get(d.lab_code) || []) {
+          const c = claimById.get(p.claim_id);
+          if (c && !displayClaims.includes(c) && s.related_site_ids) displayClaims.push(c);
+        }
+      }
+      if (!displayClaims.length) {
+        ch.innerHTML = '<h3 style="font-family:var(--font-serif);">Published Chronological Claims (0)</h3><p class="cell-sub">No published chronological claims are linked to this site yet.</p>';
+      } else {
+        ch.innerHTML = '<h3 style="font-family:var(--font-serif);">Published Chronological Claims (' + displayClaims.length + ")</h3>" +
+          displayClaims.map(c => {
+            const ps = (pairingsByClaim.get(c.claim_id) || []).filter(p => c.site_id === siteId || dateByLab.get(p.lab_code)?.site_id === siteId);
+            const vCounts = {};
+            for (const p of ps) vCounts[p.final_verdict] = (vCounts[p.final_verdict] || 0) + 1;
+            const vPills = Object.entries(vCounts).map(([v, n]) => verdictBadge(v) + ' <span class="mono" style="margin-right:8px;">&times;' + n + "</span>").join(" ");
+            return '<div class="claim-card" id="claim-' + esc(c.claim_id) + '">' +
+              '<p class="cell-sub mono">' + esc(c.claim_id) + (c.site_id !== siteId ? ' &middot; recorded under <a href="#site/' + encodeURIComponent(c.site_id) + '">' + esc(c.site_name) + "</a>" : "") + "</p>" +
+              "<h4>" + linkCitations(c.claim_text) + "</h4>" +
+              (summaryEstimates.has(c.claim_id) && summaryEstimates.get(c.claim_id).estimate ?
+                '<p class="cell-sub claim-summary-estimate">' + esc(summaryEstimates.get(c.claim_id).label) + ": " + esc(summaryEstimates.get(c.claim_id).estimate.replace(/\s*[–—-]\s*/g, " to ")) + "</p>" : "") +
+              '<div class="claim-meta">' + (c.claimed_range ? "Claimed range: <strong>" + esc(c.claimed_range) + "</strong> &middot; " : "") +
+                (c.source_citation ? linkCitations(c.source_citation) : "") + (c.source_page ? " (" + esc(c.source_page) + ")" : "") + "</div>" +
+              (ps.length ? '<div class="badge-stack">' + vPills + "</div>" : '<span class="badge badge-stone">No dates paired yet</span>') +
+            "</div>";
+          }).join("");
+      }
       bindCiteLinks(ch);
+      const sum = document.getElementById("site-claims-summary");
+      if (sum) sum.textContent = "Published claims (" + displayClaims.length + ")";
+      if (window.WessexSiteSummary) {
+        const box = document.getElementById("site-summary");
+        if (box) {
+          const refreshed = window.WessexSiteSummary.summariseSite(s, { sites: SITES, dates: DATES, claims: CLAIMS, pairings: PAIRINGS, sources: SOURCES });
+          box.outerHTML = renderSiteSummary(refreshed);
+          wireSummaryChart(refreshed);
+        }
+      }
+      wireSiteFolds();
+      const pending = state.pendingSiteTarget;
+      if (pending && pending.siteId === siteId) {
+        openSiteTarget(pending.kind, pending.id);
+        state.pendingSiteTarget = null;
+      }
     });
   }
 
@@ -1253,6 +2134,8 @@
 
   // ==================== SOURCES VIEW ====================
   function renderSourcesView() {
+    const sourceNote = document.getElementById("sources-link-note");
+    if (sourceNote) sourceNote.textContent = "240 of the 557 source records have no web link and 317 do. Many sources are books, older journal articles, unpublished reports or theses for which no DOI or stable online address was recorded. A record without a link still gives the bibliographic reference, and the absence of a link does not mean the source was not read.";
     const q = (document.getElementById("sources-search").value || "").trim().toLowerCase();
     const acc = document.getElementById("sources-access-filter").value;
     const list = SOURCES.filter(s => {
@@ -1286,7 +2169,7 @@
   }
 
   function jumpToSource(sourceId) {
-    closeDateDrawer();
+    closeDateDrawer(true);
     state.activeSourceId = sourceId;
     document.getElementById("sources-search").value = "";
     document.getElementById("sources-access-filter").value = "";
@@ -1303,6 +2186,45 @@
   }
 
   // ==================== METHOD & GLOSSARY ====================
+  const LOCATION_TEXT = "The published grid reference, its source and its precision are recorded for each located site in data/sites.csv (os_grid_ref, coord_source, coord_url and coord_precision). A ten-figure reference normally identifies a 1 m square, an eight-figure reference a 10 m square, a six-figure reference a 100 m square and a four-figure reference a 1,000 m square. The plotted point is the centre of the square. Where a reference describes an excavation area, or where sources disagree, the precision and notes say so.";
+  const SOURCE_LINK_TEXT = "240 of the 557 source records have no web link and 317 do. Many sources are books, older journal articles, unpublished reports or theses for which no DOI or stable online address was recorded. A record without a link still gives the bibliographic reference, and the absence of a link does not mean the source was not read.";
+  const SAMPLING_TEXT = "The checked group was not a random sample of all assessments: the first round covered all verdicts changed since version 3, all newly added version 4 assessments and a random sample of unchanged caveats; the second was a stratified sample across the four verdicts. Differences between checked and unchecked assessments therefore do not by themselves show a problem.";
+  function renderMethodExtras() {
+    const host = document.getElementById("method-content");
+    const anchor = Array.from(host.querySelectorAll("h3")).find(x => x.textContent === "Statistical models");
+    const sec = document.createElement("section");
+    sec.id = "method-verdict-totals";
+    sec.innerHTML = '<h3>Verdict totals</h3><p>Loading assessment counts…</p>';
+    host.insertBefore(sec, anchor || null);
+    const C = META.counts || {};
+    const loc = document.createElement("section");
+    loc.innerHTML = "<h3 id=\"method-site-summaries\">Site summaries</h3><p>Each site page starts with a summary generated automatically from the catalogue. It is not a separate assessment. For a site with dates, it has four short lines: When, How reliable, Best-supported claims, and Watch for. A site with no dates has one line saying who records what about it, and that no date in the catalogue tests it.</p><p>When. Dates that a source or an existing assessment identifies as later material that got into an older feature, and measurements that were withdrawn, are left out of this line and mentioned once after it. Where at least four of the remaining dates have a midpoint, the line gives the shortest stretch that contains half of those midpoints, rounded to the nearest ten years, and counts the midpoints earlier or later than that stretch. A midpoint is the middle of a calibrated range, so where that stretch is narrow (150 years or less) the line also gives the span covered by the calibrated ranges of the same dates. The dates are described as dates of the samples, not of building or use. Sites with one to three dates are described in a sentence each.</p><p>How reliable. This is counted by date, leaving out later material in older features and withdrawn measurements. A date counts as sound evidence only if it has a Sound assessment for a claim that dates an event or a duration. A Sound assessment of a claim that a measurement was rejected, anomalous, intrusive or residual, or of an alternative model, does not count as sound evidence about the monument; such a date is counted as usable with care if it has no other Sound assessment. Otherwise a date is usable with care if any assessment is Usable with a caveat, unsettled if the assessments are Cannot tell, and not reliable only if every assessment is Not reliable for this claim. Dates with no assessment are counted as not assessed.</p><p>Best-supported claims. Every claim with at least one Sound assessment was read and sorted by hand into one of these kinds: dates an event; dates a duration; an alternative, preliminary or superseded model; a claim that a measurement was rejected, anomalous, intrusive or residual; or a comparison or other statement. Only claims that date an event or a duration can be shown as best supported. Claims about the same event are shown together on one line. Where several publications give numerical estimates, the summary gives the overall spread of those estimates and names the publications. Each publication's own estimate is listed in Published claims on the same site page. At most three different events are shown, those with the most Sound assessments first. A claim recorded under a site but about another monument is not shown as best supported for that site. If the only Sound claims are alternative models, the summary says so and gives the authors' preferred estimate from the catalogue, with its own level of support. If no claim qualifies, the summary says that no published claim here has a date that is sound evidence for it, and, where one claim is clearly the main published estimate and is usable with care, names that claim as usable with care. A claim with a Sound assessment that has not been sorted is not shown, and the build check fails.</p><p>Watch for. The commonest caveat among the dates that are usable with care is named when the written reasons can be grouped by rule and one kind applies to at least three dates and at least 30% of those dates. The grouping was checked against 90 randomly chosen assessments and agreed with a manual reading in 73 of them (81%). The line also mentions dates with conflicting published values, dates known only from a second-hand source, older material found in a later feature, and, in shorter summaries, assessments that link dates and claims recorded under different site entries. Longer summaries leave out some minor details, such as the number of luminescence dates and the generic note about links between sites, so that they remain readable.</p><p>Later and older material. Each date can carry a note, added from the source or an existing assessment and never inferred from the date alone: later material that got into an older feature (which doesn't date the feature), older material found in a later feature, genuine later activity such as a later burial, or a withdrawn measurement. The note is shown beside the context wherever the date appears, and such dates can be found by searching. On a site page, later material found in older features and withdrawn measurements are listed in their own groups. On the charts they are drawn as hollow or dashed marks, and genuine later activity as faded marks. The site chart starts at a range focused on the main dates; a button shows the full range, including outliers.</p><p>The small chart places dates at their midpoints and colours them by their best assessment. Its default view centres on the main dates. Dates outside that view are not drawn, and text at either end says how many are not shown. The full-range button shows every date with a midpoint. The caption counts the dates drawn in the current view.</p><h3>Site locations</h3><p>" + (C.sites_mapped || 0) + " of " + (C.sites || 0) + " site entries have a published grid reference; " + (C.sites_unmapped || 0) +
+      " combined entry, Wilsford Down / Fargo Wood, covers two places that are mapped separately.</p><p>" + esc(LOCATION_TEXT) + "</p>" +
+      "<h3>Material groups</h3><p>Luminescence measurements are classified first. Radiocarbon samples are then classified from the dated material and the recorded species. Bone whose species is not reported has its own group. Soil, peat and sediment dated by radiocarbon are kept separate from sediment dated by luminescence.</p>" +
+      "<h3>Source links</h3><p>" + esc(SOURCE_LINK_TEXT) + "</p>" +
+      '<p>The data and viewer code are available in the <a href="https://github.com/TimDaw37/wessex-neolithic-dates" target="_blank" rel="noopener">Wessex Neolithic Dates repository on GitHub</a>.</p>';
+    const lic = document.getElementById("method-licence");
+    host.insertBefore(loc, lic || null);
+
+    ensurePairingsLoaded().then(ps => {
+      const verdicts = ["Sound", "Usable with a caveat", "Not reliable for this claim", "Cannot tell"];
+      const checks = ["Checked and agreed", "Checkers differed, changed", "Checkers differed, kept", "Not in the check"];
+      for (const p of ps) {
+        if (!verdicts.includes(p.final_verdict)) verdicts.push(p.final_verdict);
+        const k = p.independent_check || p.check_status;
+        if (!checks.includes(k)) checks.push(k);
+      }
+      let out = "<h3>Verdict totals</h3><p>All " + ps.length.toLocaleString() + " date–claim assessments, by verdict and independent-check status.</p><p>Since version 4.1, nine assessments of interpretations in Marshall et al. 2012, Table 5, were changed from Usable with a caveat to Sound. They are Sound only for identifying later or older material in a feature; they do not date the monument.</p>" +
+        '<div class="table-wrap"><table class="catalogue-table verdict-totals"><thead><tr><th>Verdict</th>' + checks.map(k => "<th>" + esc(k) + "</th>").join("") + "<th>Total</th></tr></thead><tbody>";
+      for (const v of verdicts) {
+        const row = ps.filter(p => p.final_verdict === v);
+        out += "<tr><th scope='row'>" + esc(v) + "</th>" + checks.map(k => "<td>" + row.filter(p => (p.independent_check || p.check_status) === k).length.toLocaleString() + "</td>").join("") + "<td><strong>" + row.length.toLocaleString() + "</strong></td></tr>";
+      }
+      out += "<tr><th scope='row'>Total</th>" + checks.map(k => "<td><strong>" + ps.filter(p => (p.independent_check || p.check_status) === k).length.toLocaleString() + "</strong></td>").join("") + "<td><strong>" + ps.length.toLocaleString() + "</strong></td></tr></tbody></table></div>";
+      sec.innerHTML = out + "<p>" + esc(SAMPLING_TEXT) + "</p>";
+    }).catch(() => { sec.innerHTML = "<h3>Verdict totals</h3><p>The assessment counts could not be loaded.</p>"; });
+  }
+
   function renderMethodView() {
     const C = META.counts || {};
     const cc = META.check_counts || {};
@@ -1334,10 +2256,10 @@
       "<h3>Limits and AI disclosure</h3>" +
       "<p>Extraction, cross-checking, and text drafting were carried out using AI-assisted workflows under the direction of Tim Daw (sarsen.org). The catalogue is not peer reviewed. " +
         (C.dates_unassessed || 0).toLocaleString() + " dates have not yet been paired with a chronological claim. " +
-        (C.sites_unmapped || 0) + " sites have no verified published Ordnance Survey grid reference and are left off the map rather than estimated.</p>" +
+        (C.sites_unmapped || 0) + " combined site entry has no single grid reference; its component locations are mapped separately.</p>" +
 
       "<h3 id=\"method-exception\">Exception for 15 Bulford assessments</h3><p>Normally, a date known only second-hand cannot support an assessment rated Sound. Fifteen assessments of Bulford dates are kept as Sound as a deliberate exception by the compiler: BU-A004, BU-A005, BU-A007, BU-A008, BU-A009, BU-A010, BU-A011, BU-A012, BU-A014, BU-A016, BU-A017, BU-A018, BU-A019, BU-A020 and BU-A021. The measurements were read in the full text of Greaney's 2022 thesis, which lists them from the unpublished Wessex Archaeology 2019 report, which has not been obtained. Each of these assessments, and each date record, carries a note saying so.</p>" +
-      "<h3 id=\"method-licence\">Licence</h3><p>Data and documentation: <a href=\"LICENSE-DATA\" target=\"_blank\" rel=\"noopener\">Creative Commons Attribution 4.0 International</a> (CC BY 4.0), except as stated below. Please credit Tim Daw. This licence covers this compilation and its original text; it doesn't claim rights over the cited publications. Viewer code: <a href=\"LICENSE\" target=\"_blank\" rel=\"noopener\">MIT Licence</a>. See the <a href=\"LICENSE-DATA-SCOPE.md\" target=\"_blank\" rel=\"noopener\">scope of the data licence</a>.</p><p><strong>Entries taken from the CBA Radiocarbon Index are under its own terms, not CC BY 4.0.</strong> The Archaeology Data Service (ADS) record for the <a href=\"https://doi.org/10.5284/1017767\" target=\"_blank\" rel=\"noopener\">CBA Radiocarbon Index</a> states that its data copyright belongs to the Council for British Archaeology and English Heritage, unless otherwise stated, and that the work is licensed under the <a href=\"https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/\" target=\"_blank\" rel=\"noopener\">ADS Terms of Use and Access</a>. Those ADS terms are for research, learning and teaching; they require acknowledgement, require contributions made by adapting the material to be distributed in the public domain, and do not allow the material to be sold to a third party.</p><p>In data/dates.csv, 36 dates have the CBA Radiocarbon Index as their first source: filter first_source_id for CBA2012. The same source code is the source_id of 7 claims in data/claims.csv and 50 assessments in data/pairings.csv.</p><p>Other records also take or quote details from the index, or mention it only for comparison. For example, NPL-239 and NPL-240 take their radiocarbon ages from it but name another first source. To find all records that mention the index, search the downloaded files for \"CBA\": this finds 223 dates (the 36 above and 187 others), 35 sites, 7 claims and 64 assessments.</p>" +
+      "<h3 id=\"method-licence\">Licence</h3><p>Data and documentation: <a href=\"licences.html#cc-by\" target=\"_blank\" rel=\"noopener\">Creative Commons Attribution 4.0 International</a> (CC BY 4.0), except as stated below. Please credit Tim Daw. This licence covers this compilation and its original text; it doesn't claim rights over the cited publications. Viewer code: <a href=\"licences.html#mit\" target=\"_blank\" rel=\"noopener\">MIT Licence</a>. See the <a href=\"licences.html#scope\" target=\"_blank\" rel=\"noopener\">scope of the data licence</a>.</p><p><strong>Entries taken from the CBA Radiocarbon Index are under its own terms, not CC BY 4.0.</strong> The Archaeology Data Service (ADS) record for the <a href=\"https://doi.org/10.5284/1017767\" target=\"_blank\" rel=\"noopener\">CBA Radiocarbon Index</a> states that its data copyright belongs to the Council for British Archaeology and English Heritage, unless otherwise stated, and that the work is licensed under the <a href=\"https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/\" target=\"_blank\" rel=\"noopener\">ADS Terms of Use and Access</a>. Those ADS terms are for research, learning and teaching; they require acknowledgement, require contributions made by adapting the material to be distributed in the public domain, and do not allow the material to be sold to a third party.</p><p>In data/dates.csv, 36 dates have the CBA Radiocarbon Index as their first source: filter first_source_id for CBA2012. The same source code is the source_id of 7 claims in data/claims.csv and 50 assessments in data/pairings.csv.</p><p>Other records also take or quote details from the index, or mention it only for comparison. For example, NPL-239 and NPL-240 take their radiocarbon ages from it but name another first source. To find all records that mention the index, search the downloaded files for \"CBA\": this finds 223 dates (the 36 above and 187 others), 35 sites, 7 claims and 64 assessments.</p>" +
       "<h3>Glossary</h3>" +
       '<dl class="glossary-list">' +
         '<div class="glossary-item"><dt>Radiocarbon years (BP)</dt><dd>Uncalibrated laboratory ages expressed as years “Before Present” (conventionally AD 1950), written with a one-standard-deviation error such as 4330 &plusmn; 18 BP. They must be calibrated to obtain calendar dates.</dd></div>' +
@@ -1351,6 +2273,7 @@
         '<div class="glossary-item"><dt>Independent check</dt><dd>Whether a second AI-assisted reading, made without sight of the first verdict, covered the assessment. <em>Checked and agreed</em> means the two readings gave the same verdict. <em>Checkers differed, changed</em> means they differed and the verdict was changed. <em>Checkers differed, kept</em> means they differed and the earlier verdict was kept. <em>Not in the check</em> means this assessment was not among those re-read. Most assessments were not in the check.</dd></div>' +
         '<div class="glossary-item"><dt>Ordnance Survey grid reference</dt><dd>British National Grid coordinates (such as SU 122 421) published in excavation reports, the National Heritage List for England, or Historic Environment Records, converted to latitude and longitude for mapping.</dd></div>' +
       "</dl>";
+    renderMethodExtras();
   }
 
   // ==================== NAVIGATION & DEEP LINKS ====================
@@ -1402,6 +2325,7 @@
     if (state.check) p.set("check", state.check);
     if (state.model) p.set("model", state.model);
     if (state.site) p.set("site", state.site);
+    if (state.showUndated) p.set("undated", "1");
     if (state.timelineSpan && state.timelineSpan !== "neolithic") p.set("span", state.timelineSpan);
     if (state.winStart !== null) p.set("from", String(state.winStart));
     if (state.winEnd !== null) p.set("to", String(state.winEnd));
@@ -1410,14 +2334,44 @@
   }
 
   function applyHash() {
+    if (drawerReturn && !location.hash.startsWith("#date/")) {
+      drawerReturn = null;
+      hideDateDrawer();
+    }
+    closeChartChooser();
     const h = window.location.hash || "#explore";
     if (h.startsWith("#date/")) {
       const lab = decodeURIComponent(h.slice(6));
-      openDateDrawer(lab);
+      const d = DATES.find(x => x.lab_code === lab);
+      if (d && state.view !== "site-detail") {
+        openSitePage(d.site_id);
+        const fold = document.getElementById("site-dates-section");
+        if (fold) fold.open = true;
+      } else {
+        const fold = document.getElementById("site-dates-section");
+        if (fold) fold.open = true;
+      }
+      openDateDrawer(lab, { deepLink: true });
+      return;
+    }
+    if (h.startsWith("#claim/")) {
+      const cid = decodeURIComponent(h.slice(7));
+      const claim = CLAIMS.find(c => c.claim_id === cid);
+      if (claim) {
+        state.pendingSiteTarget = { siteId: claim.site_id, kind: "claim", id: cid };
+        openSitePage(claim.site_id);
+      }
       return;
     }
     if (h.startsWith("#site/")) {
-      openSitePage(decodeURIComponent(h.slice(6)));
+      const rest = decodeURIComponent(h.slice(6));
+      const parts = rest.split("/");
+      openSitePage(parts[0]);
+      if (parts[1] === "claim" && parts[2]) state.pendingSiteTarget = { siteId: parts[0], kind: "claim", id: parts.slice(2).join("/") };
+      if (parts[1] === "dates") {
+        const fold = document.getElementById("site-dates-section");
+        if (fold) fold.open = true;
+      }
       return;
     }
     if (h.startsWith("#sources/")) {
@@ -1447,6 +2401,7 @@
       state.check = p.get("check") || "";
       state.model = p.get("model") || "";
       state.site = p.get("site") || "";
+      state.showUndated = p.get("undated") === "1";
       if (p.get("span")) {
         state.timelineSpan = p.get("span");
         document.querySelectorAll(".preset-btn").forEach(x => x.classList.toggle("is-active", x.dataset.span === state.timelineSpan));
@@ -1465,6 +2420,8 @@
   }
 
   function syncFilterInputs() {
+    const undatedToggle = document.getElementById("show-undated-sites");
+    if (undatedToggle) undatedToggle.checked = !!state.showUndated;
     document.getElementById("filter-search").value = state.search;
     document.getElementById("filter-county").value = state.county;
     document.getElementById("filter-period").value = state.period;
@@ -1490,7 +2447,7 @@
 
   function downloadFilteredCsv() {
     if (!filteredDates.length) return;
-    const cols = ["lab_code", "site_name", "county", "dating_method", "uncal_age_bp", "uncal_error", "cal_95_range", "cal_median", "period", "material", "species", "measurement_certainty", "verdicts", "first_source_citation", "first_source_page"];
+    const cols = ["lab_code", "site_name", "county", "dating_method", "uncal_age_bp", "uncal_error", "cal_95_range", "cal_median", "period", "material", "species", "measurement_certainty", "verdicts", "first_source_citation", "first_source_page", "context_description", "sample_relation", "sample_relation_source"];
     const escCsv = v => {
       const s = v === undefined || v === null ? "" : String(v);
       return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -1740,10 +2697,22 @@
       }
     });
 
+    document.getElementById("show-undated-sites").addEventListener("change", e => {
+      state.showUndated = e.target.checked;
+      renderMapMarkers();
+      updateUrlHash();
+    });
     wireTimelineDrag();
     renderMethodView();
     initMap();
-    window.addEventListener("hashchange", applyHash);
+    window.addEventListener("hashchange", () => {
+      if (suppressHashChange && Date.now() - suppressHashChange < 1000) {
+        suppressHashChange = 0;
+        return;
+      }
+      suppressHashChange = 0;
+      applyHash();
+    });
     applyHash();
     applyFiltersAndRender(false);
   }

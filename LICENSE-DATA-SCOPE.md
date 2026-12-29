@@ -1,6 +1,6 @@
 # Scope of the data licence
 
-This note accompanies [LICENSE-DATA](LICENSE-DATA), which contains the unaltered Creative Commons Attribution 4.0 International legal code. CC BY 4.0 covers the Wessex Neolithic Dates compilation and its original text, except for the material described below. It doesn't claim rights over the cited publications.
+This note accompanies [LICENSE-DATA](licences.html#cc-by), which contains the unaltered Creative Commons Attribution 4.0 International legal code. CC BY 4.0 covers the Wessex Neolithic Dates compilation and its original text, except for the material described below. It doesn't claim rights over the cited publications.
 
 ## CBA Radiocarbon Index
 

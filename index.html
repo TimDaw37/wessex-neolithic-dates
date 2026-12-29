@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="assets/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -61,16 +62,18 @@
                 <button type="button" class="layer-btn" data-layer="geology">Geology</button>
                 <button type="button" class="layer-btn" data-layer="offline">Schematic</button>
               </div>
+              <label class="undated-toggle"><input type="checkbox" id="show-undated-sites"> Show sites without dates</label>
               <button type="button" class="btn-subtle" id="btn-fit-wessex">Fit Wessex</button>
             </div>
           </div>
           <div class="map-viewport">
             <div id="wessex-map" class="leaflet-host" aria-label="Map of dated Wessex monuments"></div>
             <div id="offline-map" class="offline-host" hidden aria-label="Offline schematic map of Wessex monuments"></div>
+            <div id="offline-site-chooser" class="offline-site-chooser" hidden></div>
             <div class="map-legend" aria-label="Map key">
               <span class="legend-item"><span class="dot dot-active"></span>Active in time window</span>
               <span class="legend-item"><span class="dot dot-dim"></span>Outside window</span>
-              <span class="legend-item"><span class="dot dot-size"></span>Size = date count</span>
+              <span class="legend-item"><span class="dot dot-size"></span>Size = date count</span><span class="legend-item"><span class="dot dot-undated"></span>No dates / shared location</span>
             </div>
           </div>
         </div>
@@ -106,8 +109,8 @@
       <div class="catalogue-controls">
         <div class="search-row">
           <div class="search-box">
-            <label for="filter-search" class="sr-only">Search dates, sites, materials, or contexts</label>
-            <input id="filter-search" type="search" placeholder="Search lab code, site, material, or context (e.g. UB-3789, Stonehenge, antler)…">
+            <label for="filter-search" class="sr-only">Search dates, sites, claims, materials, or contexts</label>
+            <input id="filter-search" type="search" placeholder="Search dates, sites or claims…">
           </div>
           <div class="control-actions">
             <button type="button" class="btn-filter-toggle" id="btn-toggle-filters" aria-expanded="false" aria-controls="filters-drawer">
@@ -198,6 +201,7 @@
             <h2 class="panel-title">Catalogue of Dates</h2>
             <p class="panel-sub" id="dates-count-summary"></p>
           </div>
+          <div class="claim-search-results" id="claim-search-results" hidden aria-live="polite"></div>
           <div class="unmapped-note" id="unmapped-sites-note"></div>
         </div>
         <div class="table-wrap">
@@ -226,7 +230,7 @@
         <p class="section-intro">Every monument and excavation site in the catalogue. Select a site to open its full chronological chart, published claims, and Ordnance Survey grid reference provenance.</p>
       </div>
       <div class="sites-toolbar">
-        <input id="sites-search" type="search" placeholder="Filter sites by name, county, or monument type…">
+        <input id="sites-search" type="search" placeholder="Filter sites by name, other name, grid reference, or claim…">
         <select id="sites-county-filter"><option value="">All counties</option></select>
         <select id="sites-map-filter">
           <option value="">All sites</option>
@@ -267,6 +271,7 @@
       <div class="section-header">
         <h2>Published Sources</h2>
         <p class="section-intro">Every excavation report, laboratory date list, thesis, and database cited in the catalogue, marked clearly by whether the full text was read directly.</p>
+        <p class="section-intro" id="sources-link-note"></p>
       </div>
       <div class="sites-toolbar">
         <input id="sources-search" type="search" placeholder="Search author, year, title, or journal…">
@@ -302,8 +307,8 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p><strong>Wessex Neolithic Dates</strong> &middot; <span id="footer-version">Version 4.1</span> &middot; Compiled using AI-assisted workflows under the direction of Tim Daw (<a href="https://www.sarsen.org" target="_blank" rel="noopener">sarsen.org</a>) &middot; Not peer reviewed.</p>
-      <p class="footer-credits" id="footer-licence">Data and documentation: <a href="LICENSE-DATA" target="_blank" rel="noopener">CC BY 4.0</a>, except entries taken from the <a href="https://doi.org/10.5284/1017767" target="_blank" rel="noopener">CBA Radiocarbon Index</a>, which are under its own terms (<a href="https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/" target="_blank" rel="noopener">ADS Terms of Use and Access</a>), not CC BY 4.0. Viewer code: <a href="LICENSE" target="_blank" rel="noopener">MIT Licence</a>. <a href="LICENSE-DATA-SCOPE.md" target="_blank" rel="noopener">Scope of the data licence</a>.</p>
+      <p><strong>Wessex Neolithic Dates</strong> &middot; <span id="footer-version">Version 4.2</span> &middot; Compiled using AI-assisted workflows under the direction of Tim Daw (<a href="https://www.sarsen.org" target="_blank" rel="noopener">sarsen.org</a>) &middot; Not peer reviewed. &middot; <a href="https://github.com/TimDaw37/wessex-neolithic-dates" target="_blank" rel="noopener">GitHub repository</a></p>
+      <p class="footer-credits" id="footer-licence">Data and documentation: <a href="licences.html#cc-by" target="_blank" rel="noopener">CC BY 4.0</a>, except entries taken from the <a href="https://doi.org/10.5284/1017767" target="_blank" rel="noopener">CBA Radiocarbon Index</a>, which are under its own terms (<a href="https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/" target="_blank" rel="noopener">ADS Terms of Use and Access</a>), not CC BY 4.0. Viewer code: <a href="licences.html#mit" target="_blank" rel="noopener">MIT Licence</a>. <a href="licences.html#scope" target="_blank" rel="noopener">Scope of the data licence</a>.</p>
       <p class="footer-credits"><span id="credit-map">Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</span> <span id="credit-relief" hidden>Map relief: <a href="https://timdaw37.github.io/gb-relief/" target="_blank" rel="noopener">GB Relief</a> (Tim Daw, CC BY 4.0; EA/WG/SG LiDAR OGL, GEM-15 Google CC BY 4.0, EMODnet Bathymetry 2024 CC BY 4.0, OS Open Zoomstack, BGS Geology 625k).</span> Fonts: Newsreader, Source Sans 3 &amp; IBM Plex Mono (SIL OFL 1.1).</p>
     </div>
   </footer>
@@ -317,6 +322,8 @@
   <script src="data/sources.js"></script>
   <script src="data/claims.js"></script>
   <script src="data/dates.js"></script>
+  <script src="assets/js/claim-roles.js"></script>
+  <script src="assets/js/site-summary.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>
