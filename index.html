@@ -7,6 +7,7 @@
   <meta name="description" content="An open catalogue and interactive map of published radiocarbon and luminescence dates from Neolithic Wessex, separating measurement provenance from claim reliability.">
   <link rel="stylesheet" href="assets/fonts/fonts.css">
   <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="assets/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
@@ -52,10 +53,10 @@
             </div>
             <div class="stage-controls">
               <div class="layer-switcher" role="group" aria-label="Map background">
-                <button type="button" class="layer-btn is-active" data-layer="relief">Relief</button>
+                <button type="button" class="layer-btn is-active" data-layer="map">Map</button>
+                <button type="button" class="layer-btn" data-layer="relief">Relief</button>
                 <button type="button" class="layer-btn" data-layer="grey">Hillshade</button>
                 <button type="button" class="layer-btn" data-layer="geology">Geology</button>
-                <button type="button" class="layer-btn" data-layer="osm">Map</button>
                 <button type="button" class="layer-btn" data-layer="offline">Schematic</button>
               </div>
               <button type="button" class="btn-subtle" id="btn-fit-wessex">Fit Wessex</button>
@@ -236,7 +237,7 @@
     <section id="view-unsure" class="view" hidden aria-label="What we are unsure of">
       <div class="section-header">
         <h2>What we’re unsure of</h2>
-        <p class="section-intro">An open catalogue should make its uncertainties easy to find. Every record below has an unresolved conflict in print, a resolved misprint worth noting, a second-hand source, an open-ended measurement, a claim that could not be judged, or a single-pass check.</p>
+        <p class="section-intro">An open catalogue should make its uncertainties easy to find. Every record below has an unresolved conflict in print, a resolved misprint worth noting, a second-hand source, an open-ended measurement, a claim that could not be judged, or a record checked once.</p>
       </div>
       <div class="unsure-tabs" id="unsure-tabs" role="tablist"></div>
       <div class="unsure-explain" id="unsure-explain"></div>
@@ -290,12 +291,14 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <p><strong>Wessex Neolithic Dates</strong> &middot; Compiled using AI-assisted workflows under the direction of Tim Daw (<a href="https://www.sarsen.org" target="_blank" rel="noopener">sarsen.org</a>) &middot; Not peer reviewed.</p>
-      <p class="footer-credits">Map relief: <a href="https://timdaw37.github.io/gb-relief/" target="_blank" rel="noopener">GB Relief</a> (Tim Daw, CC BY 4.0; EA/WG/SG LiDAR OGL, GEM-15 Google CC BY 4.0, EMODnet Bathymetry 2024 CC BY 4.0, OS Open Zoomstack, BGS Geology 625k). Fonts: Newsreader, Source Sans 3 &amp; IBM Plex Mono (SIL OFL 1.1).</p>
+      <p class="footer-credits"><span id="credit-map">Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</span> <span id="credit-relief" hidden>Map relief: <a href="https://timdaw37.github.io/gb-relief/" target="_blank" rel="noopener">GB Relief</a> (Tim Daw, CC BY 4.0; EA/WG/SG LiDAR OGL, GEM-15 Google CC BY 4.0, EMODnet Bathymetry 2024 CC BY 4.0, OS Open Zoomstack, BGS Geology 625k).</span> Fonts: Newsreader, Source Sans 3 &amp; IBM Plex Mono (SIL OFL 1.1).</p>
     </div>
   </footer>
 
   <!-- Upfront data (~3 MB total); pairings.js (1.7 MB) is lazy-loaded on demand -->
   <script src="assets/vendor/leaflet/leaflet.js"></script>
+  <script src="assets/vendor/maplibre/maplibre-gl.js"></script>
+  <script src="assets/vendor/maplibre-gl-leaflet/leaflet-maplibre-gl.js"></script>
   <script src="data/meta.js"></script>
   <script src="data/sites.js"></script>
   <script src="data/sources.js"></script>

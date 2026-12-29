@@ -159,7 +159,7 @@
     sortDir: 1,
     page: 1,
     pageSize: 50,
-    mapLayer: "relief",
+    mapLayer: "map",
     playing: false,
     playTimer: null,
   };
@@ -176,6 +176,57 @@
   const GB_GEOL = '; geology: BGS Geology 625k &copy; UKRI (OGL)';
   const GB_BOUNDS = [[49.4, -10.5], [61.4, 4.5]];
 
+  // OpenFreeMap place-name map (MapLibre GL inside Leaflet). Map data from OpenStreetMap.
+  const OFM_STYLE = "https://tiles.openfreemap.org/styles/positron";
+  const OFM_ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+  let glLayer = null;
+  let glWatch = null;
+  let glReady = false;
+  let glFailed = false;
+
+  function webglAvailable() {
+    try {
+      const c = document.createElement("canvas");
+      return !!(window.WebGLRenderingContext && (c.getContext("webgl") || c.getContext("experimental-webgl")));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function setFooterCredits(layerName) {
+    const relief = layerName === "relief" || layerName === "grey" || layerName === "geology";
+    const cm = document.getElementById("credit-map");
+    const cr = document.getElementById("credit-relief");
+    if (cm) cm.hidden = layerName !== "map";
+    if (cr) cr.hidden = !relief;
+  }
+
+  function clearGlWatch() {
+    if (glWatch) { clearTimeout(glWatch); glWatch = null; }
+  }
+
+  function removeBaseLayers() {
+    clearGlWatch();
+    if (currentTileLayer && leafletMap) {
+      leafletMap.removeLayer(currentTileLayer);
+      currentTileLayer = null;
+    }
+    if (glLayer && leafletMap) {
+      leafletMap.removeLayer(glLayer);
+      glLayer = null;
+    }
+  }
+
+  // Map -> Relief -> Schematic, each step at most once per failure chain.
+  function fallBackFrom(layerName) {
+    if (state.mapLayer !== layerName) return;
+    if (layerName === "map") {
+      switchMapLayer("relief");
+    } else if (layerName !== "offline") {
+      switchMapLayer("offline");
+    }
+  }
+
   function initMap() {
     if (typeof window.L === "undefined") {
       switchMapLayer("offline");
@@ -189,7 +240,55 @@
       scrollWheelZoom: false,
     });
     markerLayer = L.layerGroup().addTo(leafletMap);
-    switchMapLayer("relief");
+    switchMapLayer("map");
+  }
+
+  function tunePlaceLabels(gl) {
+    // Leaflet zoom 9 is MapLibre zoom 8, so bring village names forward to the opening view.
+    try {
+      if (gl.getLayer("label_village")) gl.setLayerZoomRange("label_village", 7, 24);
+    } catch (e) { /* style without that layer */ }
+  }
+
+  function addPlaceMap() {
+    if (typeof L.maplibreGL !== "function" || typeof window.maplibregl === "undefined" || !webglAvailable()) {
+      glFailed = true;
+      fallBackFrom("map");
+      return;
+    }
+    glReady = false;
+    try {
+      glLayer = L.maplibreGL({
+        style: OFM_STYLE,
+        attributionControl: { customAttribution: OFM_ATTR },
+        interactive: false,
+      });
+      glLayer.addTo(leafletMap);
+    } catch (e) {
+      glLayer = null;
+      fallBackFrom("map");
+      return;
+    }
+    const gl = glLayer.getMaplibreMap();
+    const layerRef = glLayer;
+    gl.on("style.load", () => { if (glLayer === layerRef) tunePlaceLabels(gl); });
+    gl.on("load", () => {
+      if (glLayer !== layerRef) return;
+      glReady = true;
+      clearGlWatch();
+      tunePlaceLabels(gl);
+    });
+    gl.on("error", (ev) => {
+      if (glLayer !== layerRef || glReady) return;
+      const msg = ev && ev.error && ev.error.message ? String(ev.error.message) : "";
+      // A failed style or missing WebGL context means the place map cannot be drawn.
+      if (!gl.isStyleLoaded || !gl.isStyleLoaded() || /style|webgl|context/i.test(msg)) {
+        fallBackFrom("map");
+      }
+    });
+    glWatch = setTimeout(() => {
+      if (glLayer === layerRef && !glReady && state.mapLayer === "map") fallBackFrom("map");
+    }, 12000);
   }
 
   function switchMapLayer(layerName) {
@@ -197,9 +296,11 @@
     document.querySelectorAll(".layer-btn").forEach(b => {
       b.classList.toggle("is-active", b.dataset.layer === layerName);
     });
+    setFooterCredits(layerName);
     const host = document.getElementById("wessex-map");
     const off = document.getElementById("offline-map");
     if (layerName === "offline" || !leafletMap) {
+      if (leafletMap) removeBaseLayers();
       host.hidden = true;
       off.hidden = false;
       renderOfflineMap();
@@ -207,13 +308,15 @@
     }
     host.hidden = false;
     off.hidden = true;
-    if (currentTileLayer) leafletMap.removeLayer(currentTileLayer);
+    removeBaseLayers();
     tileErrorCount = 0;
-    if (layerName === "osm") {
-      currentTileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 18,
-        attribution: "&copy; OpenStreetMap contributors",
-      });
+    if (layerName === "map" && glFailed) {
+      fallBackFrom("map");
+      return;
+    }
+    if (layerName === "map") {
+      addPlaceMap();
+      if (state.mapLayer !== "map") return;
     } else {
       currentTileLayer = L.tileLayer(GB_BASE + layerName + "/{z}/{x}/{y}.webp", {
         minZoom: 5,
@@ -222,14 +325,12 @@
         bounds: GB_BOUNDS,
         attribution: GB_ATTR + (layerName === "geology" ? GB_GEOL : ""),
       });
+      currentTileLayer.on("tileerror", () => {
+        tileErrorCount++;
+        if (tileErrorCount >= 4) fallBackFrom(layerName);
+      });
+      currentTileLayer.addTo(leafletMap);
     }
-    currentTileLayer.on("tileerror", () => {
-      tileErrorCount++;
-      if (tileErrorCount >= 4 && state.mapLayer !== "offline") {
-        switchMapLayer("offline");
-      }
-    });
-    currentTileLayer.addTo(leafletMap);
     setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 60);
     renderMapMarkers();
   }

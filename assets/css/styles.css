@@ -957,3 +957,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .drawer-top, .drawer-body { padding-left: 16px; padding-right: 16px; }
   .catalogue-table th:nth-child(4), .catalogue-table td:nth-child(4) { display: none; }
 }
+
+/* Keep the map credit readable on narrow screens */
+.leaflet-control-attribution {
+  max-width: 100%;
+  white-space: normal;
+  text-align: right;
+}
