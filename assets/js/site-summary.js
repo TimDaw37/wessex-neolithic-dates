@@ -163,6 +163,21 @@
     return "Cannot tell";
   }
 
+  var LIMITED_LABEL = "sound for the report's finding, but doesn't date the monument";
+  var LIMITED_PLURAL = "sound for the report's finding, but don't date the monument";
+
+  /* A displaced sample can soundly support the report's finding about that sample,
+     without dating the monument. This changes only its description, not its classification. */
+  function limitedFinding(d, ix, roles) {
+    var rel = relation(d);
+    if (rel !== REL_LATER && rel !== REL_OLDER) return false;
+    if (classifyDate(d, ix, roles, null) !== "Usable with a caveat") return false;
+    return (ix.pairingsByLab[d.lab_code] || []).some(function (p) {
+      var r = roles && roles.claims[p.claim_id];
+      return p.final_verdict === "Sound" && r && (r.role === "rejected" || r.role === "other");
+    });
+  }
+
   /* Caveat grouping rules, identical to the tested rules in the working notes. */
   var CAVEAT_RULES = [
     ["moved", /reburial|original context is unknown|displaced|ex situ|redeposit|not in situ|no longer in situ|later insertion|intrusive|uncertain original position|moved/],
@@ -247,7 +262,9 @@
     allDates.forEach(function (d) {
       var b = classifyDate(d, ix, RA, missing);
       if (!setAside(d)) buckets[b]++;
-      coloured.push({ lab: d.lab_code, median: num(d.median_year), start: num(d.start_year), end: num(d.end_year), bucket: b, relation: relation(d), aside: setAside(d) });
+      var point = { lab: d.lab_code, median: num(d.median_year), start: num(d.start_year), end: num(d.end_year), bucket: b, relation: relation(d), aside: setAside(d) };
+      if (limitedFinding(d, ix, RA)) point.limitedFinding = true;
+      coloured.push(point);
     });
 
     var finite = dates.filter(function (d) { return num(d.median_year) !== null; });
@@ -374,6 +391,61 @@
         } else if (l.label === "Best-supported claims") {
           l.text = l.text.replace(/^The only soundly supported claim here is /, "Sound evidence supports only ")
             .replace("The authors' preferred estimate, for building of the ", "The authors' preferred estimate, for building the ");
+        }
+      });
+    }
+    var limited = coloured.filter(function (p) { return !p.aside && p.limitedFinding; }).length;
+    if (limited) {
+      var remaining = result.caveat - limited;
+      result.lines.forEach(function (l) {
+        if (l.label === "How reliable") {
+          if (result.dates_counted === 1) {
+            l.text = "It is " + LIMITED_LABEL + ".";
+            return;
+          }
+          var separate = limited + (limited === 1 ? " older date is " + LIMITED_LABEL : " older dates are " + LIMITED_PLURAL) + ".";
+          var all = l.text.match(/^All (\d+) dates are usable with care\./);
+          var match = limitedMatch(l.text);
+          function limitedMatch(text) {
+            var candidates = [String(result.caveat), numberWord(result.caveat), cap(numberWord(result.caveat))];
+            if (result.caveat === 1) candidates.push("one", "One");
+            for (var i = 0; i < candidates.length; i++) {
+              var c = candidates[i] + (result.caveat === 1 ? " is usable with care" : " are usable with care");
+              var at = text.indexOf(c);
+              if (at >= 0 && (at === 0 || !/[\w-]/.test(text.charAt(at - 1)))) return [c];
+            }
+            return null;
+          }
+          if (remaining && !all && match) {
+            var atStart = /^[A-Z]/.test(match[0]) && remaining < 100;
+            var count = atStart ? cap(numberWord(remaining)) :
+              (remaining === 1 && match[0].indexOf("one ") === 0 ? "one" : String(remaining));
+            var next = count + " " + (remaining === 1 ? "is" : "are") + " usable with care";
+            l.text = l.text.replace(match[0], next) + " " + plainProse(separate);
+          } else {
+            var first = result.sound ?
+              result.sound + " of the " + result.dates_counted + " dates " + isAre(result.sound) + " sound evidence for a published claim." :
+              "None of the " + result.dates_counted + " dates is sound evidence for a published claim.";
+            if (stats.alternative_only && !result.sound && l.text.indexOf("authors' main dating claims") >= 0)
+              first = first.replace("a published claim", "the authors' main dating claims");
+            var rest = [];
+            function add(k, one, many) { if (k) rest.push(k + " " + (k === 1 ? one : many)); }
+            add(remaining, "is usable with care", "are usable with care");
+            add(result.not_reliable, "isn't reliable for any claim tested", "aren't reliable for any claim tested");
+            add(result.cannot_tell, "is unsettled by the evidence recorded", "are unsettled by the evidence recorded");
+            add(result.unassessed, "has not been assessed", "have not been assessed");
+            l.text = plainProse(first + " " + (rest.length ? cap(joinList(rest)) + ". " : "") + separate);
+          }
+        } else if (l.label === "Watch for" && result.caveat_common) {
+          var cc = result.caveat_common;
+          var excluded = {};
+          coloured.forEach(function (p) { if (!p.aside && p.limitedFinding) excluded[p.lab] = true; });
+          var k = cc.labs.filter(function (lab) { return !excluded[lab]; }).length;
+          var before = "Common caveat (" + cc.count + " of " + cc.total + " usable with care): ";
+          var after = remaining ?
+            "Common caveat (" + k + " of " + remaining + " usable with care): " :
+            "Common caveat (" + cc.count + " of " + cc.total + " older dates): ";
+          l.text = l.text.replace(before, after);
         }
       });
     }
@@ -559,7 +631,7 @@
     var reliability = line("How reliable"), watch = line("Watch for"), when = line("When");
     var expected = [
       [s.sound, /\b([\w-]+)(?: of (?:the )?\d+ dates)?(?: is| are)? sound evidence for (?:a published claim|the authors' main dating claims)/],
-      [s.caveat, /\b([\w-]+)(?: is| are)? usable with care/],
+      [s.caveat - s.chart.filter(function (p) { return !p.aside && p.limitedFinding; }).length, /\b([\w-]+)(?: is| are)? usable with care/],
       [s.not_reliable, /\b([\w-]+)(?: is| are| isn't| aren't)? (?:not )?reliable for any claim tested/],
       [s.cannot_tell, /\b([\w-]+)(?: is| are)? unsettled/],
       [s.unassessed, /\b([\w-]+)(?: (?:has|have) not been assessed| unassessed)/]
@@ -605,14 +677,27 @@
 
     }
 
-    var cm = watch.match(/Common caveat \((\d+) of (\d+) usable with care\)/);
+    var cm = watch.match(/Common caveat \((\d+) of (\d+) (?:usable with care|older dates)\)/);
     if (/usable with care/.test(watch) && !cm) fail("unreadable caveat count");
+    var limitedSound = s.chart.filter(function (p) { return !p.aside && p.limitedFinding; });
+    var limitedWritten = reliability.match(/\b([\w-]+) older (?:date is|dates are) sound for the report's finding/);
+    var limitedGot = limitedWritten ? numericValue(limitedWritten[1].toLowerCase()) : 0;
+    if (limitedSound.length && s.dates_counted === 1 && reliability === "It is " + LIMITED_LABEL + ".") limitedGot = 1;
+    if ((limitedSound.length || limitedWritten) && limitedGot !== limitedSound.length)
+      fail("reliability line gives a different count of dates sound only for the report's finding");
     if (s.caveat_common) {
       var labs = {};
       s.chart.forEach(function (p) { if (!p.aside && p.bucket === "Usable with a caveat") labs[p.lab_code || p.lab] = true; });
       if (s.caveat_common.total !== s.caveat) fail("caveat denominator differs from usable-with-care count");
       if (s.caveat_common.labs.some(function (lab) { return !labs[lab]; })) fail("caveat includes a date outside the usable-with-care set");
-      if (!cm || Number(cm[1]) !== s.caveat_common.count || Number(cm[2]) !== s.caveat || Number(cm[1]) > Number(cm[2])) fail("written caveat counts disagree");
+      var expectedCaveatCount = s.caveat_common.count, expectedCaveatTotal = s.caveat;
+      if (limitedSound.length && s.caveat > limitedSound.length) {
+        var limitedLabs = {};
+        limitedSound.forEach(function (p) { limitedLabs[p.lab] = true; });
+        expectedCaveatCount = s.caveat_common.labs.filter(function (lab) { return !limitedLabs[lab]; }).length;
+        expectedCaveatTotal -= limitedSound.length;
+      }
+      if (!cm || Number(cm[1]) !== expectedCaveatCount || Number(cm[2]) !== expectedCaveatTotal || Number(cm[1]) > Number(cm[2])) fail("written caveat counts disagree");
     } else if (cm) fail("unexpected caveat count");
     return errors;
   }
@@ -878,7 +963,7 @@
       var style = hollow ? 'fill="#fff" stroke="' + colours[cls] + '" stroke-width="1.8"' : 'fill="' + colours[cls] + '"';
       if (p.relation === REL_ACTIVITY) style = 'fill="' + colours[cls] + '" opacity="0.45"';
       return '<circle data-lab="' + escXml(p.lab) + '" data-year="' + p.median + '" cx="' + xx.toFixed(1) + '" cy="' + cy + '" r="' + (narrow ? 4.3 : 4.2) + '" ' + style + '><title>' +
-        escXml(p.lab + ": " + p.bucket + ", midpoint " + yearPhrase(p.median, false) + (p.relation ? ". " + p.relation : "")) + "</title></circle>";
+        escXml(p.lab + ": " + (p.limitedFinding ? LIMITED_LABEL : p.bucket) + ", midpoint " + yearPhrase(p.median, false) + (p.relation ? ". " + p.relation : "")) + "</title></circle>";
     }).join("");
     var tickYears = narrow && W < 280 ? [min + R.pad, max - R.pad] : [min + R.pad, (min + max) / 2, max - R.pad];
     var ticks = tickYears.map(function (y, i, arr) {
@@ -907,9 +992,11 @@
     var order = ["Sound", "Usable with a caveat", "Cannot tell", "Not reliable for this claim", "Not assessed"];
     var bits = [];
     order.forEach(function (k) {
-      var n = pts.filter(function (p) { return p.bucket === k; }).length;
+      var n = pts.filter(function (p) { return p.bucket === k && !p.limitedFinding; }).length;
       if (n) bits.push(n + " " + (k === "Sound" ? "sound" : k === "Usable with a caveat" ? "usable with care" : k === "Cannot tell" ? "unsettled" : k === "Not reliable for this claim" ? "not reliable" : "not assessed"));
     });
+    var limitedPts = pts.filter(function (p) { return p.limitedFinding; }).length;
+
     var missing = summary.chart.length - R.pts.length;
     var hollow = pts.filter(function (p) { return p.aside || p.relation === REL_OLDER; }).length;
     var lead = pts.length === summary.chart.length ?
@@ -918,6 +1005,7 @@
     if (pts.length === 1 && summary.chart.length === 1)
       return "The chart shows the one recorded date at this site, placed at its midpoint and coloured by its best assessment: " + bits[0].replace(/^1 /, "") + ".";
     return lead + " at this site, placing each at its midpoint and colouring it by its best assessment: " + bits.join(", ") + "." +
+      (limitedPts ? " " + limitedPts + (limitedPts === 1 ? " is " + LIMITED_LABEL : " are " + LIMITED_PLURAL) + "." : "") +
       (hollow ? " Hollow circles are later material in older features, older material in later features, or withdrawn measurements." : "") +
       (missing ? " " + plural(missing, "date has", "dates have") + " no calendar midpoint and " + (missing === 1 ? "is" : "are") + " not plotted." : "");
   }
@@ -987,7 +1075,7 @@
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  var api = { classifyDate: classifyDate, checkSummary: checkSummary, chartRange: chartRange, chartOmittedHtml: chartOmittedHtml, relationLabel: relationLabel, buildIndex: buildIndex, summariseSite: summariseSite, chartSvg: chartSvg, chartAlt: chartAlt, siteClaims: siteClaims, caveatCategory: caveatCategory, REL: { later: REL_LATER, older: REL_OLDER, activity: REL_ACTIVITY, withdrawn: REL_WITHDRAWN } };
+  var api = { limitedFinding: limitedFinding, LIMITED_LABEL: LIMITED_LABEL, classifyDate: classifyDate, checkSummary: checkSummary, chartRange: chartRange, chartOmittedHtml: chartOmittedHtml, relationLabel: relationLabel, buildIndex: buildIndex, summariseSite: summariseSite, chartSvg: chartSvg, chartAlt: chartAlt, siteClaims: siteClaims, caveatCategory: caveatCategory, REL: { later: REL_LATER, older: REL_OLDER, activity: REL_ACTIVITY, withdrawn: REL_WITHDRAWN } };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WessexSiteSummary = api;
 })(typeof window !== "undefined" ? window : globalThis);
