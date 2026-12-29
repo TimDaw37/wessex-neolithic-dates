@@ -6,7 +6,7 @@ Compiled using AI-assisted workflows under the direction of Tim Daw (https://www
 
 Live viewer: https://timdaw37.github.io/wessex-neolithic-dates/
 
-Version 4 of the assessments. An independent reader re-read 607 of the 4,230 date-claim assessments. Weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts among the 3,623 assessments that were not in the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.
+Version 4 of the assessments. A second AI-assisted reading, made without sight of the first verdicts, covered 607 of the 4,230 date-claim assessments. It was not done by a human specialist. In the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts among the 3,623 assessments that were not in the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.
 
 Each assessment also says whether the claim relies on a statistical model (yes, no or not known). This is recorded separately and does not change the verdict.
 

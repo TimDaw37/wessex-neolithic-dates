@@ -1098,14 +1098,14 @@
     {
       id: "singlecheck",
       label: "Not in the independent check",
-      explain: "Assessments that the independent reader did not re-read. Only 607 of the 4,230 assessments were in that check, and weighted to the whole set the two readings agreed on about 79% of verdicts, so some of these would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain.",
+      explain: "Assessments that the second AI-assisted reading did not cover. Only 607 of the 4,230 assessments were in that check, and in the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so some of these would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain.",
       getRows: () => ensurePairingsLoaded().then(ps => ps.filter(p => (p.independent_check || p.check_status) === "Not in the check")),
       kind: "pairing",
     },
     {
       id: "differed",
       label: "Checkers differed",
-      explain: "Assessments where the independent reader and the earlier verdict differed. Some were changed and some were kept. This does not mean every other assessment was verified.",
+      explain: "Assessments where the second AI-assisted reading and the earlier verdict differed. Some were changed and some were kept. This does not mean every other assessment was verified.",
       getRows: () => ensurePairingsLoaded().then(ps => ps.filter(p => String(p.independent_check || "").startsWith("Checkers differed"))),
       kind: "pairing",
     },
@@ -1206,7 +1206,7 @@
     const q = (document.getElementById("sources-search").value || "").trim().toLowerCase();
     const acc = document.getElementById("sources-access-filter").value;
     const list = SOURCES.filter(s => {
-      if (acc && s.access_level !== acc) return false;
+      if (acc && s.access_label !== acc) return false;
       if (q) {
         const hay = ((s.short_citation || "") + " " + (s.full_reference || "") + " " + (s.title || "") + " " + (s.authors || "") + " " + (s.year || "")).toLowerCase();
         if (!hay.includes(q)) return false;
@@ -1270,11 +1270,11 @@
       "</ul>" +
 
       "<h3>Independent check</h3>" +
-      "<p>An independent reader re-read " + ((cc["Checked and agreed"] || 0) + (cc["Checkers differed, changed"] || 0) + (cc["Checkers differed, kept"] || 0)).toLocaleString() + " of the " + (C.pairings || 0).toLocaleString() + " date–claim assessments. " +
+      "<p>A second AI-assisted reading, made without sight of the first verdicts and not by a human specialist, covered " + ((cc["Checked and agreed"] || 0) + (cc["Checkers differed, changed"] || 0) + (cc["Checkers differed, kept"] || 0)).toLocaleString() + " of the " + (C.pairings || 0).toLocaleString() + " date–claim assessments. " +
         (cc["Checked and agreed"] || 0).toLocaleString() + " were checked and agreed, " +
         (cc["Checkers differed, changed"] || 0).toLocaleString() + " were changed after the readers differed, and " +
         (cc["Checkers differed, kept"] || 0).toLocaleString() + " were kept after the readers differed. The other " +
-        (cc["Not in the check"] || 0).toLocaleString() + " were not in the check. Weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts outside the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.</p>" +
+        (cc["Not in the check"] || 0).toLocaleString() + " were not in the check. In the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so some verdicts outside the check would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.</p>" +
 
       "<h3>Statistical models</h3>" +
       "<p>Each assessment also says whether the claim relies on a statistical model: yes, no, or not known. This label is separate from the verdict and does not change it. A claim that relies on a model is not, for that reason alone, less reliable.</p>" +
@@ -1294,7 +1294,7 @@
         '<div class="glossary-item"><dt>δ¹³C, δ¹⁵N and C:N</dt><dd>Stable isotope and collagen-quality measurements used to check sample preservation and diet (for example, whether marine or freshwater fish could make a human bone appear older than it is).</dd></div>' +
         '<div class="glossary-item"><dt>British Museum 1980–84 fault window</dt><dd>Between 1980 and 1984 (codes BM-1700 to BM-2315) a laboratory calibration error made many British Museum dates too young by roughly 200–300 years. Revised values carry an R or N suffix (Bowman et al. 1990).</dd></div>' +
         '<div class="glossary-item"><dt>Claim relies on a statistical model</dt><dd>Yes means the published claim depends on a statistical model, such as a Bayesian model that combines many dates. No means it does not. Not known means the sources read do not show which. This is separate from whether the date supports the claim.</dd></div>' +
-        '<div class="glossary-item"><dt>Independent check</dt><dd>Whether an independent reader re-read the assessment. <em>Checked and agreed</em> means the two readings gave the same verdict. <em>Checkers differed, changed</em> means they differed and the verdict was changed. <em>Checkers differed, kept</em> means they differed and the earlier verdict was kept. <em>Not in the check</em> means this assessment was not among those re-read. Most assessments were not in the check.</dd></div>' +
+        '<div class="glossary-item"><dt>Independent check</dt><dd>Whether a second AI-assisted reading, made without sight of the first verdict, covered the assessment. <em>Checked and agreed</em> means the two readings gave the same verdict. <em>Checkers differed, changed</em> means they differed and the verdict was changed. <em>Checkers differed, kept</em> means they differed and the earlier verdict was kept. <em>Not in the check</em> means this assessment was not among those re-read. Most assessments were not in the check.</dd></div>' +
         '<div class="glossary-item"><dt>Ordnance Survey grid reference</dt><dd>British National Grid coordinates (such as SU 122 421) published in excavation reports, the National Heritage List for England, or Historic Environment Records, converted to latitude and longitude for mapping.</dd></div>' +
       "</dl>";
   }

@@ -8,7 +8,7 @@ authors:
     website: "https://www.sarsen.org"
 license: CC-BY-4.0
 date-released: "2026-12-29"
-version: "1.0.0-preview"
+version: "4"
 abstract: >-
   An open dataset and static viewer of 1,554 published scientific dates
   (1,512 radiocarbon and 42 luminescence), 154 sites,
