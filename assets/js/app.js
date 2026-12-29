@@ -1216,7 +1216,9 @@
     const host = document.getElementById("sources-list");
     host.innerHTML = list.map(s => {
       const badgeCls = s.access_level === "full_text" ? "badge-sage" : s.access_level === "abstract_only" ? "badge-bronze" : "badge-slate";
-      const url = s.doi_or_url && /^https?:///i.test(s.doi_or_url) ? ' &middot; <a href="' + esc(s.doi_or_url) + '" target="_blank" rel="noopener">Publisher / DOI</a>' : "";
+      const first = String(s.doi_or_url || "").split(/\s*;\s+/)[0].trim();
+      const link = /^10\.\d{4,9}\/\S+$/.test(first) ? "https://doi.org/" + first : first;
+      const url = /^https?:\/\/\S+$/i.test(link) ? ' &middot; <a href="' + esc(link) + '" target="_blank" rel="noopener">Publisher / DOI</a>' : "";
       const hl = state.activeSourceId === s.source_id ? " is-highlighted" : "";
       return '<div class="source-item' + hl + '" id="src-' + esc(s.source_id) + '">' +
         '<div class="source-head">' +
