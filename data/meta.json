@@ -1,1 +1,103 @@
-{"title":"Wessex Neolithic Dates","build_date":"2026-12-29","counts":{"sites":159,"sites_mapped":158,"sites_unmapped":1,"sites_from_supplement":15,"dates":1554,"dates_radiocarbon":1512,"dates_osl":42,"dates_unassessed":108,"dates_minor_print_diff":750,"claims":777,"pairings":4230,"sources":557,"sources_full_text":322,"sites_with_dates":130,"sites_with_dates_mapped":130,"claims_unassessed":64,"sources_linked":215,"dataset_version":"v4.2","sites_without_dates":29,"sites_without_dates_mapped":28,"sources_with_url":317,"sources_without_url":240},"measurement_certainty":{"Read in full-text source":1267,"Misprint resolved":41,"Published values conflict":39,"Incomplete or open-ended":8,"Known second-hand or compilation only":199},"verdict_counts":{"Not reliable for this claim":759,"Usable with a caveat":3132,"Sound":225,"Cannot tell":114},"check_counts":{"Not in the check":3623,"Checked and agreed":488,"Checkers differed, kept":36,"Checkers differed, changed":83},"model_counts":{"Yes":2865,"No":1329,"Not known":36},"independent_check_counts":{"Not in the check":3623,"Checked and agreed":488,"Checkers differed, kept":36,"Checkers differed, changed":83},"dataset_version":"v4.2","material_group_counts":{"Animal bone":369,"Charcoal":310,"Antler":295,"Human bone":266,"Plant / charred seed":146,"Other":66,"Sediment (OSL)":42,"Bone (species not reported)":30,"Wood & plant":15,"Soil, peat & sediment (radiocarbon)":11,"Shell":3,"Not reported":1},"verdict_by_independent_check":{"Sound":{"Checked and agreed":72,"Checkers differed, changed":8,"Checkers differed, kept":2,"Not in the check":143},"Usable with a caveat":{"Checked and agreed":364,"Checkers differed, changed":22,"Checkers differed, kept":24,"Not in the check":2722},"Not reliable for this claim":{"Checked and agreed":37,"Checkers differed, changed":52,"Checkers differed, kept":8,"Not in the check":662},"Cannot tell":{"Checked and agreed":15,"Checkers differed, changed":1,"Checkers differed, kept":2,"Not in the check":96}}}
+{
+  "title": "Wessex Neolithic Dates",
+  "build_date": "2026-12-30",
+  "counts": {
+    "sites": 166,
+    "sites_wessex": 160,
+    "sites_preseli": 6,
+    "sites_mapped": 165,
+    "sites_unmapped": 1,
+    "sites_from_supplement": 15,
+    "dates": 1712,
+    "dates_wessex": 1554,
+    "dates_preseli": 158,
+    "dates_radiocarbon": 1660,
+    "dates_osl": 52,
+    "dates_unassessed": 108,
+    "dates_minor_print_diff": 751,
+    "claims": 797,
+    "pairings": 4404,
+    "sources": 566,
+    "sources_full_text": 329,
+    "sites_with_dates": 136,
+    "sites_with_dates_mapped": 136,
+    "claims_unassessed": 64,
+    "sources_linked": 220,
+    "dataset_version": "v4.3",
+    "sites_without_dates": 30,
+    "sites_without_dates_mapped": 29,
+    "sources_with_url": 324,
+    "sources_without_url": 242
+  },
+  "measurement_certainty": {
+    "Read in full-text source": 1423,
+    "Misprint resolved": 41,
+    "Published values conflict": 41,
+    "Known second-hand or compilation only": 199,
+    "Incomplete or open-ended": 8
+  },
+  "verdict_counts": {
+    "Not reliable for this claim": 812,
+    "Usable with a caveat": 3244,
+    "Sound": 233,
+    "Cannot tell": 115
+  },
+  "check_counts": {
+    "Not in the check": 3797,
+    "Checked and agreed": 488,
+    "Checkers differed, kept": 36,
+    "Checkers differed, changed": 83
+  },
+  "model_counts": {
+    "Yes": 2875,
+    "No": 1493,
+    "Not known": 36
+  },
+  "independent_check_counts": {
+    "Not in the check": 3797,
+    "Checked and agreed": 488,
+    "Checkers differed, kept": 36,
+    "Checkers differed, changed": 83
+  },
+  "dataset_version": "v4.3",
+  "material_group_counts": {
+    "Antler": 295,
+    "Plant / charred seed": 161,
+    "Soil, peat & sediment (radiocarbon)": 11,
+    "Other": 66,
+    "Animal bone": 369,
+    "Charcoal": 443,
+    "Human bone": 266,
+    "Sediment (OSL)": 52,
+    "Bone (species not reported)": 30,
+    "Shell": 3,
+    "Not reported": 1,
+    "Wood & plant": 15
+  },
+  "verdict_by_independent_check": {
+    "Not reliable for this claim": {
+      "Not in the check": 715,
+      "Checkers differed, kept": 8,
+      "Checkers differed, changed": 52,
+      "Checked and agreed": 37
+    },
+    "Usable with a caveat": {
+      "Not in the check": 2834,
+      "Checked and agreed": 364,
+      "Checkers differed, kept": 24,
+      "Checkers differed, changed": 22
+    },
+    "Sound": {
+      "Checked and agreed": 72,
+      "Not in the check": 151,
+      "Checkers differed, kept": 2,
+      "Checkers differed, changed": 8
+    },
+    "Cannot tell": {
+      "Not in the check": 97,
+      "Checked and agreed": 15,
+      "Checkers differed, kept": 2,
+      "Checkers differed, changed": 1
+    }
+  }
+}

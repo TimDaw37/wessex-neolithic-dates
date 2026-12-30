@@ -255,7 +255,7 @@
     leafletMap = L.map("wessex-map", {
       center: [51.22, -1.92],
       zoom: 9,
-      minZoom: 7,
+      minZoom: 6,
       maxZoom: 16,
       scrollWheelZoom: false,
     });
@@ -876,6 +876,8 @@
     if (c.indexOf("Berkshire") === 0 || c.indexOf("West Berkshire") === 0) return "Berkshire";
     if (c.indexOf("Oxfordshire") === 0) return "Oxfordshire";
     if (c.indexOf("Hampshire") === 0) return "Hampshire";
+    if (c.indexOf("Somerset") === 0) return "Somerset";
+    if (c.indexOf("Pembrokeshire") === 0 || c.indexOf("Preseli") === 0) return "Preseli bluestone sources (outside Wessex)";
     return c;
   }
 
@@ -1880,6 +1882,13 @@
         '<p class="eyebrow">' + esc(s.county || "Wessex") + (s.site_type ? " &middot; " + esc(s.site_type) : "") + "</p>" +
         "<h2>" + esc(s.site_name) + "</h2>" +
         summaryHtml +
+        (s.site_id === "STONEHENGE"
+          ? '<p class="site-bluestone-pointer"><strong>Bluestone sources in Wales (outside Wessex):</strong> See also the Preseli quarry and related dates at ' +
+            '<a href="#site/PRE-CRAIG_RHOS_Y_FELIN">Craig Rhos-y-felin</a>, ' +
+            '<a href="#site/PRE-CARN_GOEDOG">Carn Goedog</a>, ' +
+            '<a href="#site/PRE-WAUN_MAWN">Waun Mawn</a> and ' +
+            '<a href="#site/PRE-CARN_MENYN">Carn Menyn</a>.</p>'
+          : '') +
         '<div class="site-fold-bar"><button type="button" class="btn-secondary" id="site-open-all">Open all sections</button>' +
         (s.lat && s.lon ? ' <button type="button" class="cite-link" id="site-show-map">Show this site on the map</button>' : '') +
         '</div>' +
@@ -2049,7 +2058,7 @@
     {
       id: "singlecheck",
       label: "Not in the independent check",
-      explain: "Assessments that the second AI-assisted reading did not cover. Only 607 of the 4,230 assessments were in that check, and in the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so some of these would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain.",
+      explain: "Assessments that the second AI-assisted reading did not cover. Only 607 of the 4,404 assessments were in that check, and in the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so some of these would probably be judged differently by a second reader. The line between Sound and Usable with a caveat is the least certain.",
       getRows: () => ensurePairingsLoaded().then(ps => ps.filter(p => (p.independent_check || p.check_status) === "Not in the check")),
       kind: "pairing",
     },
@@ -2155,7 +2164,7 @@
   // ==================== SOURCES VIEW ====================
   function renderSourcesView() {
     const sourceNote = document.getElementById("sources-link-note");
-    if (sourceNote) sourceNote.textContent = "240 of the 557 source records have no web link and 317 do. Many sources are books, older journal articles, unpublished reports or theses for which no DOI or stable online address was recorded. A record without a link still gives the bibliographic reference, and the absence of a link does not mean the source was not read.";
+    if (sourceNote) sourceNote.textContent = "242 of the 566 source records have no web link and 324 do. Many sources are books, older journal articles, unpublished reports or theses for which no DOI or stable online address was recorded. A record without a link still gives the bibliographic reference, and the absence of a link does not mean the source was not read.";
     const q = (document.getElementById("sources-search").value || "").trim().toLowerCase();
     const acc = document.getElementById("sources-access-filter").value;
     const list = SOURCES.filter(s => {
@@ -2207,7 +2216,7 @@
 
   // ==================== METHOD & GLOSSARY ====================
   const LOCATION_TEXT = "The published grid reference, its source and its precision are recorded for each located site in data/sites.csv (os_grid_ref, coord_source, coord_url and coord_precision). A ten-figure reference normally identifies a 1 m square, an eight-figure reference a 10 m square, a six-figure reference a 100 m square and a four-figure reference a 1,000 m square. The plotted point is the centre of the square. Where a reference describes an excavation area, or where sources disagree, the precision and notes say so.";
-  const SOURCE_LINK_TEXT = "240 of the 557 source records have no web link and 317 do. Many sources are books, older journal articles, unpublished reports or theses for which no DOI or stable online address was recorded. A record without a link still gives the bibliographic reference, and the absence of a link does not mean the source was not read.";
+  const SOURCE_LINK_TEXT = "242 of the 566 source records have no web link and 324 do. Many sources are books, older journal articles, unpublished reports or theses for which no DOI or stable online address was recorded. A record without a link still gives the bibliographic reference, and the absence of a link does not mean the source was not read.";
   const SAMPLING_TEXT = "The checked group was not a random sample of all assessments: the first round covered all verdicts changed since version 3, all newly added version 4 assessments and a random sample of unchanged caveats; the second was a stratified sample across the four verdicts. Differences between checked and unchecked assessments therefore do not by themselves show a problem.";
   function renderMethodExtras() {
     const host = document.getElementById("method-content");
@@ -2252,10 +2261,12 @@
       "<h2>Method, Limits, and Glossary</h2>" +
       "<p>This open catalogue brings together <strong>" + (C.dates || 0).toLocaleString() + " published scientific dates</strong> (" +
         (C.dates_radiocarbon || 0).toLocaleString() + " radiocarbon and " + (C.dates_osl || 0).toLocaleString() + " luminescence) across <strong>" +
-        (C.sites || 0).toLocaleString() + " sites</strong> in Wessex, paired against <strong>" + (C.claims || 0).toLocaleString() + " published chronological claims</strong> (" +
+        (C.sites_wessex || C.sites || 0).toLocaleString() + " sites in Wessex</strong> plus <strong>" +
+        (C.sites_preseli || 0).toLocaleString() + " sites in the Preseli bluestone sources (outside Wessex)</strong> (total " + (C.sites || 0).toLocaleString() + " sites), paired against <strong>" + (C.claims || 0).toLocaleString() + " published chronological claims</strong> (" +
         (C.pairings || 0).toLocaleString() + " date–claim assessments) from <strong>" + (C.sources || 0).toLocaleString() + " bibliographic sources</strong> (" +
         (C.sources_full_text || 0).toLocaleString() + " read in full text).</p>" +
 
+      "<p><strong>Preseli bluestone sources (outside Wessex):</strong> Six sites in north Pembrokeshire (Craig Rhos-y-felin, Carn Goedog, Waun Mawn, Carn Menyn, Castell Mawr and Bayvil Farm) are included because they are the geological sources and related sites of Stonehenge’s bluestones; they are labelled separately and kept out of the Wessex county totals.</p>" +
       "<h3>Two separate certainty labels</h3>" +
       "<p>Every record carries two independent labels that are never collapsed into a single score:</p>" +
       "<ul>" +

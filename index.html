@@ -37,7 +37,7 @@
     <!-- ==================== VIEW 1: EXPLORE ==================== -->
     <section id="view-explore" class="view is-active" aria-label="Explore map and timeline">
       <div class="opening-bar">
-        <p class="opening-lead">Published radiocarbon and luminescence measurements from Neolithic Wessex, keeping <strong>how securely a number is recorded</strong> separate from <strong>whether it supports a published claim</strong>.</p>
+        <p class="opening-lead">Published radiocarbon and luminescence measurements from Neolithic Wessex — plus the <strong>Preseli bluestone sources (outside Wessex)</strong>, included because they are the sources of Stonehenge’s bluestones and kept out of Wessex county totals — keeping <strong>how securely a number is recorded</strong> separate from <strong>whether it supports a published claim</strong>.</p>
         <div class="summary-strip" id="opening-summary-strip" aria-label="Catalogue summary"></div>
       </div>
 
@@ -137,8 +137,8 @@
         <div id="filters-drawer" class="filters-drawer" hidden>
           <div class="filters-grid">
             <label class="field">
-              <span>County</span>
-              <select id="filter-county"><option value="">All counties</option></select>
+              <span>County / region</span>
+              <select id="filter-county"><option value="">All counties &amp; regions</option></select>
             </label>
             <label class="field">
               <span>Period</span>
@@ -226,12 +226,12 @@
     <!-- ==================== VIEW 2: SITES INDEX ==================== -->
     <section id="view-sites" class="view" hidden aria-label="Sites index">
       <div class="section-header">
-        <h2>Sites in Wessex</h2>
+        <h2>Sites in Wessex &amp; Preseli bluestone sources</h2>
         <p class="section-intro">Every monument and excavation site in the catalogue. Select a site to open its full chronological chart, published claims, and Ordnance Survey grid reference provenance.</p>
       </div>
       <div class="sites-toolbar">
         <input id="sites-search" type="search" placeholder="Filter sites by name, other name, grid reference, or claim…">
-        <select id="sites-county-filter"><option value="">All counties</option></select>
+        <select id="sites-county-filter"><option value="">All counties &amp; regions</option></select>
         <select id="sites-map-filter">
           <option value="">All sites</option>
           <option value="mapped">Mapped (with published grid ref)</option>
@@ -253,7 +253,7 @@
     <section id="view-unsure" class="view" hidden aria-label="What we are unsure of">
       <div class="section-header">
         <h2>What we’re unsure of</h2>
-        <p class="section-intro">An open catalogue should make its uncertainties easy to find. Every record below has an unresolved conflict in print, a resolved misprint worth noting, a second-hand source, an open-ended measurement, or a claim that could not be judged. It also lists the assessments that were not in the independent check. A second AI-assisted reading, made without sight of the first verdicts, covered 607 of the 4,230 date–claim assessments. It was not done by a human specialist. In the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so a second reader would probably judge some of the others differently. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.</p>
+        <p class="section-intro">An open catalogue should make its uncertainties easy to find. Every record below has an unresolved conflict in print, a resolved misprint worth noting, a second-hand source, an open-ended measurement, or a claim that could not be judged. It also lists the assessments that were not in the independent check. A second AI-assisted reading, made without sight of the first verdicts, covered 607 of the 4,404 date–claim assessments. It was not done by a human specialist. In the later of its two rounds, weighted to the whole set, the two readings agreed on about 79% of verdicts, so a second reader would probably judge some of the others differently. The line between Sound and Usable with a caveat is the least certain. Not every assessment has been independently verified.</p>
       </div>
       <div class="unsure-tabs" id="unsure-tabs" role="tablist"></div>
       <div class="unsure-explain" id="unsure-explain"></div>
@@ -307,7 +307,7 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p><strong>Wessex Neolithic Dates</strong> &middot; <span id="footer-version">Version 4.2</span> &middot; Compiled using AI-assisted workflows under the direction of Tim Daw (<a href="https://www.sarsen.org" target="_blank" rel="noopener">sarsen.org</a>) &middot; Not peer reviewed. &middot; <a href="https://github.com/TimDaw37/wessex-neolithic-dates" target="_blank" rel="noopener">GitHub repository</a></p>
+      <p><strong>Wessex Neolithic Dates</strong> &middot; <span id="footer-version">Version 4.3</span> &middot; Compiled using AI-assisted workflows under the direction of Tim Daw (<a href="https://www.sarsen.org" target="_blank" rel="noopener">sarsen.org</a>) &middot; Not peer reviewed. &middot; <a href="https://github.com/TimDaw37/wessex-neolithic-dates" target="_blank" rel="noopener">GitHub repository</a></p>
       <p class="footer-credits" id="footer-licence">Data and documentation: <a href="licences.html#cc-by" target="_blank" rel="noopener">CC BY 4.0</a>, except entries taken from the <a href="https://doi.org/10.5284/1017767" target="_blank" rel="noopener">CBA Radiocarbon Index</a>, which are under its own terms (<a href="https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/" target="_blank" rel="noopener">ADS Terms of Use and Access</a>), not CC BY 4.0. Viewer code: <a href="licences.html#mit" target="_blank" rel="noopener">MIT Licence</a>. <a href="licences.html#scope" target="_blank" rel="noopener">Scope of the data licence</a>.</p>
       <p class="footer-credits"><span id="credit-map">Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</span> <span id="credit-relief" hidden>Map relief: <a href="https://timdaw37.github.io/gb-relief/" target="_blank" rel="noopener">GB Relief</a> (Tim Daw, CC BY 4.0; EA/WG/SG LiDAR OGL, GEM-15 Google CC BY 4.0, EMODnet Bathymetry 2024 CC BY 4.0, OS Open Zoomstack, BGS Geology 625k).</span> Fonts: Newsreader, Source Sans 3 &amp; IBM Plex Mono (SIL OFL 1.1).</p>
     </div>

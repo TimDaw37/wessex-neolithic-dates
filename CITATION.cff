@@ -7,13 +7,13 @@ authors:
     given-names: Tim
     website: "https://www.sarsen.org"
 license: CC-BY-4.0
-date-released: "2026-12-29"
-version: "4.2"
+date-released: "2026-12-30"
+version: "4.3"
 abstract: >-
-  An open dataset and static viewer of 1,554 published scientific dates
-  (1,512 radiocarbon and 42 luminescence), 159 site entries,
-  777 chronological claims, 4,230 date-claim assessments, and
-  557 sources from Neolithic Wessex.
+  An open dataset and static viewer of 1,712 published scientific dates
+  (1,660 radiocarbon and 52 luminescence), 166 site entries,
+  797 chronological claims, 4,404 date-claim assessments, and
+  566 sources from Neolithic Wessex and the Preseli bluestone sources in west Wales.
   Produced using AI-assisted workflows under the direction of Tim Daw (sarsen.org); not peer reviewed.
 url: "https://chronology.sarsen.org/"
 repository-code: "https://github.com/TimDaw37/wessex-neolithic-dates"

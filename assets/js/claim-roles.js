@@ -99,7 +99,8 @@
     "CSK-C01": { role: "event", group: "cuckoo-stone-pit", label: "Filling of the pit", estimate: "2940–2750 BC", reason: "Date of the pit fill at the Cuckoo Stone." },
     "WH-C01": { role: "event", group: "wilsford-henge-construction", label: "Building of the henge", estimate: "2600–2470 BC", reason: "Construction of Wilsford Henge." },
     "WH-C03": { role: "event", group: "wilsford-henge-grave-4075", label: "The middle Bronze Age burial cut into the henge ditch", estimate: "1545–1420 BC", reason: "Middle Bronze Age inhumation in grave 4075; main range 1545–1420 BC (94% probability)." },
-    "SIL-C48": { role: "event", group: "silbury-lower-organic-mound", label: "Building of the Lower Organic Mound", estimate: "2460–2395 BC", reason: "Construction of the Lower Organic Mound, preferred Model B." }
+    "SIL-C48": { role: "event", group: "silbury-lower-organic-mound", label: "Building of the Lower Organic Mound", estimate: "2460–2395 BC", reason: "Construction of the Lower Organic Mound, preferred Model B." },
+    "PRE-CR-C04": { role: "event", group: "craig-rhos-mesolithic-hearths", label: "Early Mesolithic hearth activity beside the outcrop", estimate: "c. 8500–7790 BC", reason: "Eight short-lived hazel roundwood and hazelnut-shell dates directly from in-situ Early Mesolithic hearths (contexts 100, 102, 106, 111)." }
   };
 
   /* Reviewed fallback: where no claim qualifies as best supported, the strongest

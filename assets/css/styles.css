@@ -1101,3 +1101,5 @@ svg .timeline-bar:hover, svg .timeline-bar.chart-hover, svg .timeline-bar:focus 
 }
 .chart-chooser-list button:hover, .chart-chooser-list button:focus-visible { background: #e7efe9; outline: 2px solid #244f70; outline-offset: -2px; }
 .chart-chooser-list span { display: block; margin-top: 3px; font-size: .82rem; line-height: 1.35; font-weight: 600; color: #454d47; overflow-wrap: anywhere; }
+
+.site-bluestone-pointer { margin: 0.75rem 0 0.5rem; padding: 0.65rem 0.9rem; background: var(--surface-alt, #f6f4ee); border-left: 3px solid var(--accent, #2f5d50); border-radius: 4px; font-size: 0.95rem; }
