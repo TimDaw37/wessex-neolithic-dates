@@ -45,6 +45,8 @@ Approved wording: "Judge the date on its own merits, and record the claim as not
 
 Rule as applied: Judge each individual date on its own archaeological and laboratory merits rather than marking every date Cannot tell, and record the claim-level model status (for example an unstable alternative model or an unobtained model) in `claims.notes`.
 
+Note (1 January 2027): `claims.notes` is an internal column and is not in the public `data/claims.csv`. The public files still carry the information. For the West Kennet alternative model, `data/claims.csv` claim WKL-C06 says the model is unstable, and the assessment reasons in `data/pairings.csv` say that the model instability belongs in the claim notes. For Wor Barrow, the assessment reasons in `data/pairings.csv` say that the construction model in Allen et al. 2016 was not obtained or not read.
+
 ### Rule D4 — Charcoal, bulk samples and carbonised pottery residues
 
 Approved wording: "Usable with a caveat as a terminus post quem when the charcoal is in a relevant context; Not reliable for the construction claim when it is clearly residual, reworked or excluded by the authors."
