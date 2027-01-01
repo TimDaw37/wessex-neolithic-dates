@@ -16,6 +16,12 @@ Each assessment also says whether the claim relies on a statistical model (yes, 
 
 Double-click index.html in any modern browser, or serve the folder over HTTP. All data files (data/*.csv, data/*.json) are plain text and ready for independent analysis.
 
+## Documentation
+
+- [Method and limits](METHOD.md): scope, calibration, certainty labels, the independent check and site summaries.
+- [Assessment rules and decisions](docs/RULES.md): the rules D1–D9 used to assess whether a date supports a published claim, and the 21 decisions made by the compiler.
+- [Data dictionary](docs/DATA_DICTIONARY.md): every column in the five CSV tables.
+
 ## Locations
 
 The published grid reference, its source and its precision are recorded for each located site in data/sites.csv (os_grid_ref, coord_source, coord_url and coord_precision). A ten-figure reference normally identifies a 1 m square, an eight-figure reference a 10 m square, a six-figure reference a 100 m square and a four-figure reference a 1,000 m square. The plotted point is the centre of the square. Where a reference describes an excavation area, or where sources disagree, the precision and notes say so.
@@ -36,7 +42,7 @@ If the place-name map cannot be drawn, the viewer falls back to Relief, and then
 ## Licence
 
 - **Viewer code** (`index.html`, `assets/css/` and `assets/js/`): [MIT Licence](licences.html#mit).
-- **Data and documentation** (`data/`, `README.md`, `METHOD.md` and `CITATION.cff`): [Creative Commons Attribution 4.0 International](licences.html#cc-by). Please credit Tim Daw (https://www.sarsen.org). This licence covers this compilation and its original text; it doesn't claim rights over the cited publications.
+- **Data and documentation** (`data/`, `docs/`, `README.md`, `METHOD.md` and `CITATION.cff`): [Creative Commons Attribution 4.0 International](licences.html#cc-by). Please credit Tim Daw (https://www.sarsen.org). This licence covers this compilation and its original text; it doesn't claim rights over the cited publications.
 - **Exception for the CBA Radiocarbon Index** (see also [scope of the data licence](LICENSE-DATA-SCOPE.md)):
 
   Entries taken from the CBA Radiocarbon Index are under its own terms, not CC BY 4.0. The Archaeology Data Service (ADS) record for the [CBA Radiocarbon Index](https://doi.org/10.5284/1017767) states that its data copyright belongs to the Council for British Archaeology and English Heritage, unless otherwise stated, and that the work is licensed under the [ADS Terms of Use and Access](https://archaeologydataservice.ac.uk/about/policies/use-access-to-data/ads-terms-of-use-and-access/). Those ADS terms are for research, learning and teaching; they require acknowledgement, require contributions made by adapting the material to be distributed in the public domain, and do not allow the material to be sold to a third party.
