@@ -80,6 +80,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   gap: 12px 24px;
 }
 .brand { padding-bottom: 10px; }
+.companion-link { display: inline-block; margin-top: 3px; font-size: 0.85rem; }
 .eyebrow {
   margin: 0;
   font-size: 0.72rem;
